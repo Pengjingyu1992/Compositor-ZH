@@ -6,11 +6,11 @@
 
 本项目基于 **[Robbie Tilton](https://github.com/robbietilton)** 的 **[Compositor](https://github.com/robbietilton/Compositor)**，参考和借鉴 **[Terry Jia / jtydhr88](https://github.com/jtydhr88)** 的 **[Pentrado](https://github.com/jtydhr88/pentrado)**。感谢两位作者及各自项目的贡献者开放源码，让中文本地化与后续完善成为可能。
 
-这是社区维护的中文完善版。macOS 版在 Compositor 原生代码上进行本地化和功能完善；Windows 版使用 Pentrado 的合成引擎，重新实现桌面界面、编辑操作及 `.comp` 项目读写。Pentrado 也为对齐/分布、对称绘画和编辑操作设计提供参考。我们希望改进成果也能帮助原项目。
+这是社区维护的中文完善版。macOS 版在 Compositor 原生代码上进行本地化和功能完善；Windows/Linux 版使用 Pentrado 的合成引擎，重新实现桌面界面、编辑操作及 `.comp` 项目读写。Pentrado 也为对齐/分布、对称绘画和编辑操作设计提供参考。我们希望改进成果也能帮助原项目。
 
 **Chinese localization and ongoing improvements for Compositor.**
 
-The macOS edition localizes and extends **[Compositor](https://github.com/robbietilton/Compositor)** by **[Robbie Tilton](https://github.com/robbietilton)**. The Windows edition uses the compositing engine from **[Pentrado](https://github.com/jtydhr88/pentrado)** by **[Terry Jia / jtydhr88](https://github.com/jtydhr88)**, with a new desktop interface, editing operations and `.comp` project bridge. Pentrado also informs arrangement, symmetry and editing design. Thank you to both authors and their contributors for sharing their work. This community edition focuses on Chinese localization, fixes and practical improvements, with the hope that useful changes can benefit the upstream projects too.
+The macOS edition localizes and extends **[Compositor](https://github.com/robbietilton/Compositor)** by **[Robbie Tilton](https://github.com/robbietilton)**. The Windows/Linux edition uses the compositing engine from **[Pentrado](https://github.com/jtydhr88/pentrado)** by **[Terry Jia / jtydhr88](https://github.com/jtydhr88)**, with a new desktop interface, editing operations and `.comp` project bridge. Pentrado also informs arrangement, symmetry and editing design. Thank you to both authors and their contributors for sharing their work. This community edition focuses on Chinese localization, fixes and practical improvements, with the hope that useful changes can benefit the upstream projects too.
 
 ## 最新界面 / Current macOS interface
 
@@ -20,13 +20,13 @@ macOS 40.65 实拍。图中使用为发布单独制作的「形与光」示例�
 
 [浅色编辑界面 / Light editor](docs/assets/macos-workspace-light-40.65.png) · [启动页 / Start screen](docs/assets/macos-start-40.65.png)
 
-## macOS 与 Windows 的区别 / macOS and Windows differences
+## macOS 与 Windows/Linux 的区别 / macOS and Windows/Linux differences
 
 两版面向图层绘画与图像编辑，采用不同的界面、渲染及编辑实现。下表说明当前版本的实际差异。
 
 Both editions support painting and image editing with layers, with different UI, rendering and editing implementations. The table describes the current versions.
 
-| 项目 / Area | macOS | Windows |
+| 项目 / Area | macOS | Windows / Linux |
 | --- | --- | --- |
 | 技术路线 / Stack | Swift + SwiftUI / AppKit，部分像素算法使用 C；在 Compositor 原生代码上完善。 / Extends Compositor's native Swift app, with SwiftUI/AppKit and some C pixel algorithms. | TypeScript / JavaScript + Vue 3 + Electron；自行实现界面、编辑事务及项目桥接。 / A new Vue/Electron desktop interface, editing transactions and project bridge. |
 | 渲染 / Rendering | Metal + Core Image + Core Graphics，使用系统图像与 GPU 接口。 / Uses Apple's image and GPU APIs. | Pentrado WebGL2 合成引擎；Canvas 2D 绘制文字/形状，工作线程执行像素处理。 / Pentrado WebGL2 compositing, Canvas 2D text/shapes and pixel processing in workers. |
@@ -34,21 +34,21 @@ Both editions support painting and image editing with layers, with different UI,
 | 背景移除 / Background removal | Apple Vision 主体识别，结果保存为可调整的图层蒙版。 / Apple Vision subject recognition produces an editable layer mask. | 从图像边缘按颜色容差清除相近背景像素，适合较简单背景。 / Clears similar background pixels from the edges using color tolerance; suited to simpler backgrounds. |
 | 图层锁定与对称 / Locks and symmetry | 内容/位置/外观/透明度会话锁；尚无对称画笔。 / Session locks for content, position, appearance and alpha; no symmetric brush yet. | 内容/位置/外观/透明度会话锁；双轴及 2–16 份径向对称绘画。 / Session locks for content, position, appearance and alpha; symmetry across both axes and radial symmetry with 2–16 sectors. |
 | 语言切换 / Language switching | 保存语言选择后重启生效。 / The saved language choice takes effect after restarting. | 简体中文 / English 即时切换，选择保留到下次启动。 / Chinese/English switching is immediate and persists. |
-| 安装包 / Packages | `.app` 压缩包。 / A ZIP containing the app. | EXE 安装向导或便携 ZIP。 / An EXE installer or portable ZIP. |
+| 安装包 / Packages | `.app` 压缩包。 / A ZIP containing the app. | Windows：EXE、便携 ZIP；Linux：DEB、AppImage、便携 TAR.GZ。 |
 
-**项目兼容性：**macOS 1.4.8（40.65）读取 `.comp` v1–17；没有新增格式功能的项目仍保存为 v13，可编辑滤镜或持久液化使用 v14，新通道半调配方使用 v15，动画项目使用 v16，保留原始 PNG 资源的项目使用 v17。旧版叠绘不能打开 v17。已发布的 Windows 0.3.0 安装包创建 v11 项目并保留读取到的 v12/v13 元数据，不支持 v14–17；交换此类项目时请导出 PSD/图像。Windows 源码已增加动画和 EPS/GIF 支持，尚未包含在 0.3.0 安装包中。交换项目时需复制整个 `.comp` 文件夹。两套渲染器及系统字体可能产生不同的文字排版、滤镜或效果结果；Windows 的画质基准定标仍待完成。Windows 遇到不能准确编辑的可见属性时，会明确使用项目保存的预览并限制编辑，同时保留未知字段和未改动资源。功能同名也可能采用不同算法，具体使用范围见各版说明。安装包均可直接使用，无需编译或安装开发工具。
+**项目兼容性：**macOS 1.4.8（40.65）读取 `.comp` v1–17，具体保存版本取决于使用的功能。Windows/Linux 预览采用另一套编辑引擎，不能保证所有新版 macOS 特性可编辑或无损往返；跨平台先留原件，复制整个 `.comp` 项目文件夹测试，不支持的内容请用合成图像交换。文字、滤镜和效果可能因渲染器与系统字体而不同。
 
-**Project compatibility:** macOS 1.4.8 (40.65) reads `.comp` v1–17: projects without newer format features still use v13, editable filters and saved Liquify use v14, channel-screen halftone recipes use v15, animation uses v16, and retained original PNG resources require v17. Older Compositor builds cannot open v17. The published Windows 0.3.0 package creates v11 projects and preserves v12/v13 metadata; it cannot open v14–17. Exchange these projects as rendered PSD/images. Animation and EPS/GIF support have been added to Windows source but are not in the 0.3.0 package. Transfer the entire project folder. Different renderers and system fonts can produce different text layouts, filter results and effects; Windows image-quality calibration remains pending. When Windows cannot accurately edit a visible property, it explicitly uses the saved preview and restricts editing while preserving unknown fields and unchanged resources. Similarly named features can use different algorithms; consult each edition's documentation. Downloaded packages run directly without compilation or developer tools.
+**Project compatibility:** macOS 1.4.8 (40.65) reads `.comp` v1–17; the version it writes depends on the features used. The Windows/Linux preview uses a different editor engine and does not guarantee editable or lossless round trips for newer macOS features. Keep the original and test a copy of the entire `.comp` project folder, or exchange unsupported content as rendered images. Text, filters and effects may differ across renderers and system fonts.
 
 ## 下载与使用 / Download and use
 
 **[macOS 1.4.8（40.65）](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** 恢复副本支持逐项勾选、⌘A 全选、取消全选和批量删除。确认对话框会显示所选数量。 / **[macOS 1.4.8 (40.65)](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** adds individual selection, ⌘A to select all, deselect all, and batch deletion in Recovery Copies. The confirmation shows how many copies are selected.
 
-### Windows 10 / 11
+### Windows 10 / 11 与 Linux
 
-- **[Windows 下载 / Windows downloads](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/windows-v0.3.0-alpha.1)** · **[安装说明 / Installation guide](docs/windows-install.md)** · **[工具与快捷键 / Tools and shortcuts](docs/windows-full-editor.md)**
-- Windows 10 22H2 / Windows 11，x64。0.3.0 编辑器提供 17 类工具：选区、裁剪、中文文字、可编辑形状、绘画/蒙版、渐变/油漆桶、仿制/修复/涂抹、取色与导航；另有多层变换、对齐/分布、编组/合并、21 项滤镜、调整/效果、剪贴板、撤销、保存、恢复和 PSD/PNG 转换，中英文即时切换。 / Windows 10 22H2 / Windows 11, x64. The 0.3.0 editor provides 17 tools for selections, crop, Chinese text, editable shapes, painting/masks, gradients/fill, clone/healing/smear, eyedropper and navigation, plus multi-layer transforms, arrangement, groups/merge, 21 filters, adjustments/effects, clipboard, undo, saving, recovery, PSD/PNG conversion, and Chinese/English switching.
-- 基于 Pentrado 引擎，提供 EXE 安装包和便携 ZIP；编辑器无需 Node.js 或 API Key，可选 AI 助手需配置你自己的密钥。 / Built with the Pentrado engine; available as an EXE installer or portable ZIP. The editor needs no Node.js or API key; the optional AI assistant uses your own key.
+- **[Windows / Linux 0.4.0-alpha.2 下载](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/desktop-v0.4.0-alpha.2)** · **[安装说明 / Installation guide](docs/windows-install.md)** · **[工具与快捷键 / Tools and shortcuts](docs/windows-full-editor.md)**
+- Windows 10 22H2 / Windows 11 x64、Linux x86_64。编辑器提供 17 类工具：选区、裁剪、中文文字、可编辑形状、绘画/蒙版、渐变/油漆桶、仿制/修复/涂抹、取色与导航；另有多层变换、对齐/分布、编组/合并、21 项滤镜、调整/效果、剪贴板、撤销、保存、恢复和 PSD/PNG 转换，中英文即时切换。 / Windows 10 22H2 / Windows 11 x64 and Linux x86_64. The editor provides 17 tools for selections, crop, Chinese text, editable shapes, painting/masks, gradients/fill, clone/healing/smear, eyedropper and navigation, plus multi-layer transforms, arrangement, groups/merge, 21 filters, adjustments/effects, clipboard, undo, saving, recovery, PSD/PNG conversion, and Chinese/English switching.
+- 本次同步多彩蝴蝶图标、启动页、浅色／深色／跟随系统外观、最近项目管理及画布尺寸与打印预设。Windows 提供 EXE 和便携 ZIP；Linux 提供 DEB、AppImage 和便携 TAR.GZ。安装包无需 Node.js；Windows 包未做 Authenticode 签名。 / This preview brings the butterfly icon, start screen, light/dark/system appearance, recent-project management, and canvas/print presets. Windows offers EXE and portable ZIP; Linux offers DEB, AppImage and portable TAR.GZ. Node.js is not required. Windows packages are not Authenticode-signed.
 
 ### macOS
 

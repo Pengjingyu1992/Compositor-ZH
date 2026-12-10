@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile, mkdir, readFile, symlink, realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { parseManifest, readProject, analyze, pngDimensions, resourceDigests, writeSnapshotNew, BLEND_MODES } from '../packages/comp-bridge/project.mjs';
+import { parseManifest, readProject, analyze, pngDimensions, resourceDigests, writeSnapshotNew, safeReadSelectedFile, BLEND_MODES } from '../packages/comp-bridge/project.mjs';
 import { getLanguage, setLanguage } from '../packages/platform/preferences.mjs';
 import { fixture, manifest, IDS, png } from './fixtures.mjs';
 
@@ -106,4 +106,15 @@ test('v13 path and text layout records survive save, rename and older-version ga
   assert.deepEqual(renamed.manifest.layers[1].vectorMask, original.manifest.layers[1].vectorMask);
   const old = structuredClone(original.manifest); old.version = 12;
   assert.throws(() => parseManifest(encode(old)), e => e.code === 'invalid');
+});
+
+test('external assets accept the native temp-directory spelling and keep size limits', async t => {
+  // Unlike package fixtures, keep the original Windows TEMP spelling here.
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'import-selected-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'synthetic.png');
+  const bytes = png(20, 12, [22, 100, 160, 255]);
+  await writeFile(file, bytes);
+  assert.deepEqual(await safeReadSelectedFile(file, bytes.length), bytes);
+  await assert.rejects(safeReadSelectedFile(file, bytes.length - 1), { code: 'limit' });
 });

@@ -149,6 +149,12 @@ export async function safeDirectory(p) {
   }
   return realpath(p);
 }
+// For a file the user explicitly selected, use the validated parent’s canonical
+// spelling. Windows pickers may return DOS 8.3 spellings for a directory.
+export async function safeReadSelectedFile(location, limit) {
+  const parent = await safeDirectory(path.dirname(location));
+  return safeRead(path.join(parent, path.basename(location)), limit);
+}
 export async function safeRead(p, limit) {
   const st = await lstat(p);
   requireValue(st.isFile() && !st.isSymbolicLink(), 'path');

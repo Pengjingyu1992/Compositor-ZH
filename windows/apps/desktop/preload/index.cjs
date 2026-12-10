@@ -7,6 +7,10 @@ const subscribe = (channel, callback) => {
 contextBridge.exposeInMainWorld('viewer', Object.freeze({
   settings: () => ipcRenderer.invoke('viewer:settings'),
   language: value => ipcRenderer.invoke('viewer:language', value),
+  appearance: value => ipcRenderer.invoke('viewer:appearance', value),
+  recents: () => ipcRenderer.invoke('viewer:recents'),
+  forgetRecents: ids => ipcRenderer.invoke('viewer:forgetRecents', ids),
+  openRecent: id => ipcRenderer.invoke('viewer:openRecent', id),
   open: () => ipcRenderer.invoke('viewer:open'),
   drop: file => {
     try { return ipcRenderer.invoke('viewer:drop', webUtils.getPathForFile(file)); }
@@ -25,7 +29,7 @@ const commands = new Set(['new', 'image', 'importPSD', 'save', 'saveAs', 'png', 
 contextBridge.exposeInMainWorld('editor', Object.freeze({
   clipboard: (id,revision,action,png) => ipcRenderer.invoke('editor:clipboard',id,revision,action,png),
   textClipboard: action => ipcRenderer.invoke('editor:textClipboard',action),
-  create: (w, h) => ipcRenderer.invoke('editor:new', w, h),
+  create: (w, h, dpi) => ipcRenderer.invoke('editor:new', w, h, dpi),
   edit: (id, revision, op) => ipcRenderer.invoke('editor:edit', id, revision, op),
   history: (id, revision, direction) => ipcRenderer.invoke('editor:history', id, revision, direction),
   save: (id, revision, as = false) => ipcRenderer.invoke('editor:save', id, revision, as),

@@ -66,7 +66,7 @@ test('language persists across fresh reads without retaining project paths', asy
   const temp = await temporaryDirectory('comp-settings-'); t.after(() => rm(temp, { recursive: true, force: true }));
   assert.equal(await getLanguage(temp), 'zh-Hans'); await setLanguage(temp, 'en'); assert.equal(await getLanguage(temp), 'en');
   await setLanguage(temp, 'zh-Hans'); assert.equal(await getLanguage(temp), 'zh-Hans');
-  assert.deepEqual(JSON.parse(await readFile(path.join(temp, 'preferences.json'), 'utf8')), { language: 'zh-Hans' });
+  assert.deepEqual(JSON.parse(await readFile(path.join(temp, 'preferences.json'), 'utf8')), { language: 'zh-Hans', appearance: 'system' });
 });
 
 test('v12 fill, effects and vertical text stay preserved and require a cached preview', async t => {

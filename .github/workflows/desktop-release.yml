@@ -1,0 +1,28 @@
+name: Publish approved Windows and Linux desktop preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/desktop-release.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compositor-desktop-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Pengjingyu1992/Compositor-ZH' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s .github/scripts -p 'test_compositor_desktop_release.py'
+      - run: python3 -B .github/scripts/compositor_desktop_release.py

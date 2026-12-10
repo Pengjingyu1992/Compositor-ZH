@@ -1,11 +1,12 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, clipboard, ClipboardItem, nativeImage } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, clipboard, ClipboardItem, nativeImage, nativeTheme } from 'electron';
 import { readFile, lstat, open, rename, rm } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getLanguage, setLanguage } from '../../../packages/platform/preferences.mjs';
+import { getPreferences, setLanguage, setAppearance } from '../../../packages/platform/preferences.mjs';
+import { RecentProjects } from '../../../packages/platform/recent-projects.mjs';
 import { ProjectSession } from '../../../packages/platform/project-session.mjs';
 import { compatibilityReport } from '../../../packages/platform/compatibility-report.mjs';
 import { RecoveryStore, recoverSaves, fingerprint } from '../../../packages/platform/save-project.mjs';
@@ -13,14 +14,18 @@ import { safeDirectory, safeRead, readProject, jpegDimensions, pngDimensions, Pr
 import { registerAiAssistant } from './ai-assistant.mjs';
 import { renderEPS } from '../../../packages/platform/eps-import.mjs';
 import { EPS_LIMITS } from '../../../packages/comp-bridge/eps-raster.mjs';
+import { desktopEdition } from '../../../packages/platform/desktop.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const RENDERER = path.join(ROOT, 'out', 'renderer');
 const HOME = 'compositor://app/index.html';
 protocol.registerSchemesAsPrivileged([{ scheme: 'compositor', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-app.setName('Compositor Windows');
-app.setAppUserModelId('org.compositorzh.windows');
-app.setPath('userData', path.join(app.getPath('appData'), 'Compositor-Windows'));
+const edition = desktopEdition();
+app.setName(edition.name);
+if (process.platform === 'win32') app.setAppUserModelId(edition.appId);
+if (process.platform === 'linux') app.setDesktopName(`${edition.appId}.desktop`);
+const userData = process.env.COMPOSITOR_USER_DATA_DIRECTORY;
+app.setPath('userData', userData && path.isAbsolute(userData) ? userData : path.join(app.getPath('appData'), edition.directory));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 let win, language = 'zh-Hans';
 const codecs = createRequire(import.meta.url)(path.join(ROOT, 'out/codecs/index.cjs'));
@@ -29,6 +34,12 @@ const journalDirectory = path.join(app.getPath('userData'), 'save-journals');
 const session = new ProjectSession(readProject, { codecs, recovery, journalDirectory });
 let closing = false, closePending = false;
 let preferenceQueue = Promise.resolve();
+const recents = new RecentProjects(app.getPath('userData'));
+async function remember(result) {
+  if (result?.project && !result.error && session.current?.id === result.project.id)
+    await recents.record(session.current.location).catch(() => {});
+  return result;
+}
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const headers = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'",
@@ -47,7 +58,7 @@ function handler(name, fn) {
 }
 function nativeMenu() {
   const zh = language === 'zh-Hans';
-  win?.setTitle((zh ? '叠绘 · Windows' : 'Compositor · Windows') + (session.isDirty() ? ' *' : ''));
+  win?.setTitle(`${zh ? '叠绘' : 'Compositor'} · ${edition.label}` + (session.isDirty() ? ' *' : ''));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: zh ? '文件' : 'File', submenu: [
       { id: 'file-new', label: zh ? '新建画布…' : 'New canvas…', accelerator: 'Ctrl+N', click: () => win?.webContents.send('editor:new') },
@@ -124,7 +135,7 @@ async function canLeave() {
   finally { session.pending = false; }
   if (choice.response === 0) return false;
   if (choice.response === 1) { await clearRecovery(); return true; }
-  const result = await session.save(session.current.id, session.revision, c => chooseSave(c, false));
+  const result = await remember(await session.save(session.current.id, session.revision, c => chooseSave(c, false)));
   return !!result.project && !result.error;
 }
 async function writeExport(destination, bytes) {
@@ -137,7 +148,9 @@ async function writeExport(destination, bytes) {
 // Return from the ESM entry point before waiting for readiness. In particular,
 // Playwright's loader delays ready until the bootstrap has finished importing.
 app.whenReady().then(async () => {
-language = await getLanguage(app.getPath('userData'));
+const prefs = await getPreferences(app.getPath('userData'));
+language = prefs.language; nativeTheme.themeSource = prefs.appearance;
+await recents.load();
 const recoveredSaves = await recoverSaves(journalDirectory);
 protocol.handle('compositor', async request => {
   try {
@@ -159,7 +172,8 @@ protocol.handle('compositor', async request => {
   } catch { return new Response(null, { status: 404 }); }
 });
 win = new BrowserWindow({
-  width: 1250, height: 820, minWidth: 850, minHeight: 580, backgroundColor: '#18191c',
+  width: 1250, height: 820, minWidth: 850, minHeight: 580, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e20' : '#f5f5f7',
+  icon: path.join(RENDERER, 'icon.png'),
   webPreferences: { preload: path.join(ROOT, 'apps/desktop/preload/index.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, spellcheck: false }
 });
 win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -173,24 +187,39 @@ win.on('close', event => {
 });
 win.on('closed', () => { session.close(); win = null; });
 app.on('window-all-closed', () => app.quit());
-handler('viewer:settings', () => ({ language, version: app.getVersion() }));
+handler('viewer:settings', () => ({ language, version: app.getVersion(), edition: edition.id, appearance: nativeTheme.themeSource, recents: recents.list() }));
 handler('viewer:language', async value => {
   if (!['en', 'zh-Hans'].includes(value)) throw new Error('Invalid language');
   preferenceQueue = preferenceQueue.catch(() => {}).then(() => setLanguage(app.getPath('userData'), value));
   await preferenceQueue; language = value; nativeMenu();
   return { language };
 });
-handler('viewer:open', async () => { if (!(await canLeave())) return { canceled: true }; return projectRequest(() => session.open(async () => {
+handler('viewer:appearance', async appearance => {
+  preferenceQueue = preferenceQueue.catch(() => {}).then(() => setAppearance(app.getPath('userData'), appearance));
+  await preferenceQueue;
+  nativeTheme.themeSource = appearance;
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e20' : '#f5f5f7');
+  return { appearance };
+});
+handler('viewer:recents', () => recents.list());
+handler('viewer:forgetRecents', ids => recents.remove(ids));
+handler('viewer:openRecent', async id => {
+  const location = recents.resolve(id);
+  if (!location) return { error: 'path' };
+  if (!(await canLeave())) return { canceled: true };
+  return remember(await projectRequest(() => session.open(() => location)));
+});
+handler('viewer:open', async () => { if (!(await canLeave())) return { canceled: true }; return remember(await projectRequest(() => session.open(async () => {
     const result = await dialog.showOpenDialog(win, { title: language === 'en' ? 'Select a .comp project folder' : '选择 .comp 项目文件夹', properties: ['openDirectory'], buttonLabel: language === 'en' ? 'Open project' : '打开项目' });
     return result.canceled ? null : result.filePaths[0];
-})); });
+}))); });
 handler('viewer:drop', async location => {
   if (typeof location !== 'string' || !path.isAbsolute(location) || location.length > 32768 || path.extname(location).toLowerCase() !== '.comp') return { error: 'path' };
-  if (!(await canLeave())) return { canceled: true }; return projectRequest(() => session.open(() => location));
+  if (!(await canLeave())) return { canceled: true }; return remember(await projectRequest(() => session.open(() => location)));
 });
 handler('viewer:reload', async id => { if (!(await canLeave())) return { canceled: true }; return projectRequest(() => session.reload(id)); });
 handler('viewer:close', async () => { if (!(await canLeave())) return { closed: false }; await clearRecovery(); const result = session.close(); nativeMenu(); return result; });
-handler('editor:new', async (w, h) => { if (!(await canLeave())) return { canceled: true }; return projectRequest(() => Promise.resolve(session.create(w, h))); });
+handler('editor:new', async (w, h, dpi) => { if (!(await canLeave())) return { canceled: true }; return projectRequest(() => Promise.resolve(session.create(w, h, dpi))); });
 function buildEdit(data,op) {
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('../../../packages/platform/edit-worker.mjs',import.meta.url),{workerData:{data:{manifest:data.manifest,resources:data.resources,sourceBytes:data.sourceBytes,name:data.name,preview:data.preview,analysis:data.analysis,selection:data.selection,locks:data.locks},op,codecPath:path.join(ROOT,'out/codecs/index.cjs')}});
@@ -231,7 +260,7 @@ handler('editor:clipboard',async(id,revision,action,png)=>{
 });
 handler('editor:textClipboard',action=>{if(!['copy','cut','paste','selectAll'].includes(action))return;win.webContents[action]();});
 handler('editor:history', (id, revision, dir) => { const result = session.history(id, revision, dir); nativeMenu(); return result; });
-handler('editor:save', (id, revision, as) => projectRequest(() => session.save(id, revision, c => chooseSave(c, as === true))));
+handler('editor:save', async (id, revision, as) => remember(await projectRequest(() => session.save(id, revision, c => chooseSave(c, as === true)))));
 handler('editor:image', async (id, revision) => {
   if (session.pending) return { error: 'busy' };
   if (session.current ? session.current.id !== id || session.revision !== revision : id != null || revision != null) return { error: 'stale' };
@@ -347,6 +376,6 @@ nativeMenu();
 await win.loadURL(HOME);
 if (recoveredSaves.includes('manual')) await dialog.showMessageBox(win, { type: 'warning', message: language === 'en' ? 'An interrupted save needs manual attention. The original or its backup has been retained.' : '有一次中断的保存需要人工处理。原项目或完整备份已保留。' });
 }).catch(() => {
-  dialog.showErrorBox('Compositor Windows', '无法启动应用。请完整解压安装包后重试。 / Unable to start. Extract the complete application package and try again.');
+  dialog.showErrorBox(edition.name, '无法启动应用。请完整解压安装包后重试。 / Unable to start. Extract the complete application package and try again.');
   app.quit();
 });

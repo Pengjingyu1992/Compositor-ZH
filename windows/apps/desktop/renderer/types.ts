@@ -32,11 +32,17 @@ export interface AssistantLayer {
 }
 export interface AiSettings { endpoint: string; model: string; hasKey: boolean; encryption: boolean }
 export interface AiAnswer { reply?: string; operations?: Record<string, unknown>[]; error?: string; status?: number }
+export type Appearance = 'system' | 'light' | 'dark';
+export interface RecentProject { id: string; name: string }
 declare global {
   interface Window {
     viewer: {
-      settings(): Promise<{ language: Language; version: string }>;
+      settings(): Promise<{ language: Language; version: string; edition: 'linux' | 'windows'; appearance: Appearance; recents: RecentProject[] }>;
       language(value: Language): Promise<{ language: Language }>;
+      appearance(value: Appearance): Promise<{appearance: Appearance}>;
+      recents(): Promise<RecentProject[]>;
+      forgetRecents(ids: string[]): Promise<RecentProject[]>;
+      openRecent(id: string): Promise<OpenResult>;
       open(): Promise<OpenResult>;
       drop(file: File): Promise<OpenResult>;
       reload(id: string): Promise<OpenResult>;
@@ -51,7 +57,7 @@ declare global {
     editor: {
       textClipboard(action:string):Promise<void>;
       clipboard(id:string,revision:string,action:string,png?:Uint8Array):Promise<OpenResult>;
-      create(w: number, h: number): Promise<OpenResult>;
+      create(w: number, h: number, dpi?: number): Promise<OpenResult>;
       edit(id: string, revision: string, op: Record<string, unknown>): Promise<OpenResult>;
       history(id: string, revision: string, direction: string): Promise<OpenResult>;
       save(id: string, revision: string, as?: boolean): Promise<OpenResult>;

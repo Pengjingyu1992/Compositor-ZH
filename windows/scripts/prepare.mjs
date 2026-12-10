@@ -3,9 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 const root = fileURLToPath(new URL('../', import.meta.url));
-const icon = await readFile(path.join(root, '../Compositor/Assets.xcassets/AppIcon.appiconset/app-icon-256.png'));
+const icon = await readFile(path.join(root, 'assets/family-app-256.png'));
 await mkdir(path.join(root, 'assets'), { recursive: true });
-// An ICO container around the existing, unmodified 256 px PNG.
+// An ICO container around the Mac 40.65 family PNG.
 const header = Buffer.alloc(22); header.writeUInt16LE(1, 2); header.writeUInt16LE(1, 4);
 header.writeUInt16LE(1, 10); header.writeUInt16LE(32, 12);
 header.writeUInt32LE(icon.length, 14); header.writeUInt32LE(22, 18);

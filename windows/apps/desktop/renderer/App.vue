@@ -2,7 +2,7 @@
 import AnimationTimeline from './AnimationTimeline.vue';
 import { frameForLayer, projectForFrame } from '../../../packages/editor-adapter/animation';
 import { computed, ref, reactive, onMounted, onUnmounted, nextTick, watch } from 'vue';
-import { messages } from '../../../packages/locales';
+import { localizedMessages } from '../../../packages/locales';
 import { createPreviewRenderer, pngBytes, exportPlaced, makeCanvas } from '../../../packages/editor-adapter/render';
 import { BLEND_MODES, ADJUSTMENT_KINDS as ADJUSTMENTS, EFFECT_KINDS as EFFECTS } from '../../../packages/comp-bridge/capabilities.mjs';
 import AdjustmentEditor from './AdjustmentEditor.vue';
@@ -14,9 +14,10 @@ import CompleteControls from './CompleteControls.vue';
 import { useCompleteEditor, TOOL_LIST, TOOL_KEYS } from './useCompleteEditor';
 import { ipcData } from './ipc-data';
 import { visibleLayers } from '../../../packages/editor-adapter/layer-list';
-import type { Language, ViewerProject, OpenResult, LayerRow } from './types';
+import type { Language, ViewerProject, OpenResult, LayerRow, Appearance, RecentProject } from './types';
 
 const language = ref<Language>('zh-Hans'), version = ref(''), project = ref<ViewerProject>();
+const edition = ref<'linux' | 'windows'>('windows');
 const activeFrameID = ref<string>(), animationPlaying = ref(false), frameRendering = ref(false);
 let playbackEpoch = 0;
 const iconURL = 'compositor://app/icon.png';
@@ -30,6 +31,55 @@ const overlay=ref<HTMLCanvasElement>(),artboard=ref<HTMLDivElement>();
 const inspectorTab=ref('properties'), detailsDialog=ref(false), searchOpen=ref(false);
 const tools=TOOL_LIST,toolKeys=TOOL_KEYS;
 function toolLabel(key:string){return String(full.labels[key as keyof typeof full.labels] ?? t.value.editor[key as keyof typeof t.value.editor] ?? key);}
+const appearance = ref<Appearance>('system'), recents = ref<RecentProject[]>([]), managingRecents = ref(false);
+const checkedRecents = ref(new Set<string>()), changingAppearance = ref(false), recentBusy = ref(false);
+const english = computed(() => language.value === 'en');
+const copy = computed(() => english.value ? {
+  appearance:'Appearance', system:'Follow system', light:'Light', dark:'Dark', subtitle:'Image editing and layer compositing',
+  recent:'Recent projects', empty:'No recent projects.', manage:'Manage', done:'Done', all:'Select all', none:'Deselect all',
+  remove:'Remove selected', retention:'Recent entries expire after 30 days. Project files are not deleted.',
+  preset:'Size preset', custom:'Custom', resolution:'Resolution', screen:'Screen', print:'Print'
+} : {
+  appearance:'界面外观', system:'跟随系统', light:'浅色', dark:'深色', subtitle:'图像编辑与图层合成',
+  recent:'最近使用', empty:'暂无最近使用记录。', manage:'管理', done:'完成', all:'全选', none:'取消全选',
+  remove:'移除所选', retention:'每 30 天自动清除记录，不删除文件。',
+  preset:'尺寸预设', custom:'自定尺寸', resolution:'分辨率', screen:'屏幕', print:'印刷'
+});
+const canvasPresets = [
+  { id:'720p', w:1280,h:720,dpi:72,label:'HD · 1280 × 720',print:false },
+  { id:'1080p', w:1920,h:1080,dpi:72,label:'Full HD · 1920 × 1080',print:false },
+  { id:'4k', w:3840,h:2160,dpi:72,label:'4K · 3840 × 2160',print:false },
+  { id:'mobile', w:1080,h:1920,dpi:72,label:'9:16 · 1080 × 1920',print:false },
+  { id:'square', w:1080,h:1080,dpi:72,label:'1:1 · 1080 × 1080',print:false },
+  { id:'a3', w:3508,h:4961,dpi:300,label:'A3 · 297 × 420 mm',print:true },
+  { id:'a4', w:2480,h:3508,dpi:300,label:'A4 · 210 × 297 mm',print:true },
+  { id:'a5', w:1748,h:2480,dpi:300,label:'A5 · 148 × 210 mm',print:true },
+  { id:'letter', w:2550,h:3300,dpi:300,label:'US Letter · 8.5 × 11 in',print:true }
+];
+const newDPI=ref(72);
+const matchingPreset = computed(() => canvasPresets.find(p=>p.w===newWidth.value && p.h===newHeight.value && p.dpi===newDPI.value)?.id ?? '');
+const allRecentsChecked = computed(() => !!recents.value.length && recents.value.every(e=>checkedRecents.value.has(e.id)));
+function choosePreset(event:Event){
+ const p=canvasPresets.find(p=>p.id===(event.target as HTMLSelectElement).value);
+ if(p){newWidth.value=p.w;newHeight.value=p.h;newDPI.value=p.dpi;}
+}
+function toggleRecentManagement(){managingRecents.value=!managingRecents.value;checkedRecents.value=new Set();}
+function toggleRecent(id:string){const next=new Set(checkedRecents.value);if(next.has(id))next.delete(id);else next.add(id);checkedRecents.value=next;}
+function toggleAllRecents(){checkedRecents.value=allRecentsChecked.value?new Set():new Set(recents.value.map(e=>e.id));}
+async function refreshRecents(){try{recents.value=await window.viewer.recents();}catch{}}
+async function forgetRecents(){
+ if(recentBusy.value || !checkedRecents.value.size)return;
+ recentBusy.value=true;try{recents.value=await window.viewer.forgetRecents([...checkedRecents.value]);checkedRecents.value=new Set();}
+ catch{settingError.value=true;}finally{recentBusy.value=false;}
+}
+async function changeAppearance(event:Event){
+ if(changingAppearance.value)return;
+ const select=event.target as HTMLSelectElement;
+ const value=select.value as Appearance;
+ changingAppearance.value=true;
+ try{appearance.value=(await window.viewer.appearance(value)).appearance;}
+ catch{select.value=appearance.value;settingError.value=true;}finally{changingAppearance.value=false;}
+}
 const ui = computed(() => t.value.workspace);
 const thumbURL = (row: LayerRow, mask=false) => project.value?.urls[`images/${mask ? row.maskFile : row.imageFile}`];
 function selectLayer(row: LayerRow,event?:MouseEvent) { if(animationPlaying.value||frameRendering.value||busy.value||painting.value)return; const p = project.value, frame = p && frameForLayer(p, row.id); if (frame && frame !== activeFrameID.value) { activeFrameID.value = frame; void renderAnimationFrame(); } full.select(row,event); inspectorTab.value=row.adjustment?'adjustments':'properties'; }
@@ -46,7 +96,7 @@ function tabKey(event: KeyboardEvent) {
   nextTick(() => document.getElementById('tab-'+inspectorTab.value)?.focus());
 }
 const editable=computed(()=>!!project.value&&!busy.value&&!painting.value&&!animationPlaying.value&&!frameRendering.value&&source.value==='engine'&&!issues.value.length);
-const t = computed(() => messages[language.value]);
+const t = computed(() => localizedMessages(language.value, edition.value));
 const issues = computed(() => [...(project.value?.analysis.issues ?? []), ...extraIssues.value]);
 const rows = computed(() => visibleLayers(project.value?.analysis.rows ?? [], query.value, collapsed.value));
 const previewURL = computed(() => project.value?.urls['QuickLook/Preview.jpg']);
@@ -56,7 +106,7 @@ const formattedProperties = computed(() => {
   return JSON.stringify(original, null, 2);
 });
 let rendererOwner = '';
-let renderer: ReturnType<typeof createPreviewRenderer> | undefined, epoch = 0, operation = 0, requests = 0, dragDepth = 0;
+let renderer: ReturnType<typeof createPreviewRenderer> | undefined, frameRenderTask: Promise<void> | undefined, epoch = 0, operation = 0, requests = 0, dragDepth = 0;
 const subscriptions: (() => void)[] = [];
 function fit() {
   if (project.value && stage.value) zoom.value = Math.min(8, Math.max(.01, Math.min((stage.value.clientWidth - 80) / project.value.manifest.width, (stage.value.clientHeight - 80) / project.value.manifest.height)));
@@ -108,6 +158,7 @@ async function request(action: () => Promise<OpenResult>): Promise<void> {
   finally { requests--; busy.value = requests > 0; }
 }
 function open() { return request(() => window.viewer.open()); }
+function openRecent(id: string) { return request(() => window.viewer.openRecent(id)); }
 function reload() { const id = project.value?.id; if (id) return request(() => window.viewer.reload(id)); }
 async function closeProject() {
   const result=await window.viewer.close();if(!result.closed){if(result.error)error.value=result.error;return;}
@@ -115,6 +166,7 @@ async function closeProject() {
   drag = undefined;
   project.value = undefined; frameRendering.value=false; selected.value = undefined; source.value = 'none'; error.value = ''; extraIssues.value = [];
   query.value = ''; collapsed.value = new Set(); reportState.value = 'idle';
+  managingRecents.value=false; checkedRecents.value=new Set(); void refreshRecents();
 }
 async function submitEdit(op:Record<string,unknown>,owner:Pick<ViewerProject,'id'|'revision'>|undefined=project.value,finishingStroke=false):Promise<OpenResult>{
   if (animationPlaying.value || frameRendering.value) return {error:'busy'};
@@ -133,10 +185,13 @@ function recover(){return request(()=>window.editor.recover());}
 function add(type:string,adjustment?:string){return edit({kind:'add',type,adjustment,name:type==='group'?t.value.editor.group:type==='adjustment'?t.value.adjustments[ADJUSTMENTS.indexOf(adjustment!)]:t.value.raster,parentID:selected.value?.isGroup?selected.value.id:selected.value?.parentID});}
 function numberEvent(e:Event){return Number((e.target as HTMLInputElement).value);}
 function transformPair(field:'origin'|'size',index:number,e:Event){if(!selected.value)return;const value=[...(full.selectionTransform??selected.value.transform)[field]];value[index]=numberEvent(e);return edit({kind:'transform',field,value});}
-async function create(){newDialog.value=false;await request(()=>window.editor.create(newWidth.value,newHeight.value));}
+async function create(){newDialog.value=false;await request(()=>window.editor.create(newWidth.value,newHeight.value,newDPI.value));}
 async function exportImage(type:string,flatten=false){
   stopPlayback();
-  const p=project.value,c=canvas.value;if(!p||!c||source.value!=='engine'||frameRendering.value||painting.value)return;psdDialog.value=false;
+  const p=project.value,c=canvas.value;if(!p||!c||source.value!=='engine'||painting.value)return;
+  if(frameRendering.value)await frameRenderTask;
+  if(project.value?.id!==p.id||project.value?.revision!==p.revision||source.value!=='engine'||frameRendering.value||painting.value)return;
+  psdDialog.value=false;
   try { await request(async()=>{
     const composite=await pngBytes(c),layers:{id:string;image:Uint8Array;left:number;top:number}[]=[],masks:{id:string;image:Uint8Array;left:number;top:number}[]=[],frames:{png:Uint8Array}[]=[];
     if(type==='gif'){
@@ -166,8 +221,9 @@ async function exportImage(type:string,flatten=false){
     return await window.editor.export(p.id,p.revision,type,{composite,layers,masks,flatten,frames,frameID:activeFrameID.value});
   }); } finally { if(type==='gif'&&p.manifest.animation&&project.value?.id===p.id&&project.value?.revision===p.revision)await renderAnimationFrame(); }
 }
-function stopPlayback(){ animationPlaying.value=false;playbackEpoch++; }
-async function renderAnimationFrame(){
+function stopPlayback(){const wasPlaying=animationPlaying.value;animationPlaying.value=false;playbackEpoch++;if(wasPlaying)selectAnimationFrame(activeFrameID.value);}
+function renderAnimationFrame(){return frameRenderTask=drawAnimationFrame();}
+async function drawAnimationFrame(){
   const p=project.value,c=canvas.value;if(!p||!c||source.value!=='engine')return;
   const own=++epoch;frameRendering.value=true;
   const key=p.id+':'+p.revision;
@@ -179,9 +235,14 @@ async function renderAnimationFrame(){
 async function seekFrame(id:string){
   if(!editable.value||!project.value?.manifest.animation?.frames.some(f=>f.groupID===id))return;
   activeFrameID.value=id;
-  const row=project.value.analysis.rows.find(l=>l.parentID===id&&!l.isGroup)??project.value.analysis.rows.find(l=>l.id===id);
-  if(row)full.select(row);
+  selectAnimationFrame(id);
   await renderAnimationFrame();
+}
+function selectAnimationFrame(id?:string){
+  const p=project.value;if(!p||!id)return;
+  const frame=id.toUpperCase(),belongs=(row:LayerRow)=>frameForLayer(p,row.id)?.toUpperCase()===frame;
+  const row=p.analysis.rows.find(l=>!!l.imageFile&&belongs(l))??p.analysis.rows.find(l=>!l.isGroup&&belongs(l))??p.analysis.rows.find(l=>l.id.toUpperCase()===frame);
+  if(row)full.select(row);
 }
 async function playAnimation(){
   if(animationPlaying.value){stopPlayback();return;}
@@ -192,7 +253,7 @@ async function playAnimation(){
     const deadline=performance.now()+f.durationMS;activeFrameID.value=f.groupID;await renderAnimationFrame();
     if(own!==playbackEpoch)return;await new Promise(resolve=>setTimeout(resolve,Math.max(0,deadline-performance.now())));
   }cycle++;}while(track.loopCount===0||track.loopCount>0&&cycle<=track.loopCount);}
-  finally{if(own===playbackEpoch){stopPlayback();const row=p.analysis.rows.find(l=>l.parentID===activeFrameID.value&&!l.isGroup);if(row)full.select(row);}}
+  finally{if(own===playbackEpoch)stopPlayback();}
 }
 const layeredPSD=computed(()=>project.value&&!project.value.manifest.layers.some(l=>l.adjustment||l.effects&&Object.values(l.effects).some(e=>e.enabled!==false)));
 function dragEnter(event: DragEvent) {
@@ -228,11 +289,16 @@ async function changeLanguage(event: Event) {
   catch { settingError.value = true; }
 }
 function onKey(event: KeyboardEvent) {
+  if(event.isComposing)return;
   if (event.key==='Tab' && (newDialog.value || psdDialog.value || detailsDialog.value || full.modal)) {
     const modal=[...document.querySelectorAll<HTMLElement>('.modal-shade')].at(-1);
     const fields=[...(modal?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),summary') ?? [])].filter(e=>e.getClientRects().length);
     const first=fields[0],last=fields.at(-1);
     if(first && ((!event.shiftKey && (document.activeElement===last || !modal?.contains(document.activeElement))) || (event.shiftKey && (document.activeElement===first || !modal?.contains(document.activeElement))))) { event.preventDefault(); (event.shiftKey?last:first)?.focus(); }
+  }
+  if(newDialog.value || psdDialog.value || detailsDialog.value || full.modal){
+    if(event.key==='Escape'){full.key(event);stopPlayback();cancelStroke();newDialog.value=false;psdDialog.value=false;detailsDialog.value=false;}
+    return;
   }
   if(event.key===' '&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!((event.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]'))&&project.value?.manifest.animation){event.preventDefault();void playAnimation();return;}
   full.key(event);
@@ -259,7 +325,7 @@ function panStart(event:PointerEvent){if(full.start(event))return;if(!stage.valu
 function panMove(event:PointerEvent){if(full.move(event))return;if(!stage.value||!drag)return;stage.value.scrollLeft=drag.left+drag.x-event.clientX;stage.value.scrollTop=drag.top+drag.y-event.clientY;}
 async function panEnd(event:PointerEvent){drag=undefined;await full.end(event);}
 onMounted(async () => {
-  const settings = await window.viewer.settings(); language.value = settings.language; version.value = settings.version;
+  const settings = await window.viewer.settings(); language.value = settings.language; version.value = settings.version; edition.value = settings.edition; appearance.value=settings.appearance; recents.value=settings.recents;
   document.documentElement.lang = language.value;
   subscriptions.push(window.viewer.onOpen(open), window.viewer.onReload(reload), window.viewer.onClose(closeProject), window.viewer.onFit(fit), window.viewer.onActual(() => zoom.value = 1));
   const commands: Record<string, () => unknown> = {...full.commands,new:()=>{newDialog.value=true;},image:importImage,importPSD,save:()=>save(),saveAs:()=>save(true),png:()=>exportImage('png'),gif:()=>exportImage('gif'),eps:()=>exportImage('eps'),exportPSD:()=>{psdDialog.value=true;},recover,undo:()=>history('undo'),redo:()=>history('redo'),addPixels:()=>add('pixels'),addGroup:()=>add('group'),addMask:()=>{if(selected.value)edit({kind:'mask',action:'add'});},details:showDetails,properties:()=>{inspectorTab.value='properties';},effects:showEffects};
@@ -270,7 +336,7 @@ onUnmounted(() => { stopPlayback(); operation++; epoch++; cancelStroke();rendere
 </script>
 
 <template>
-  <div class="shell" @dragenter.prevent="dragEnter" @dragover.prevent="dragOver" @dragleave="dragLeave" @drop.prevent="dropProject">
+  <div class="shell" :class="{'start-shell':!project}" @dragenter.prevent="dragEnter" @dragover.prevent="dragOver" @dragleave="dragLeave" @drop.prevent="dropProject">
     <div v-if="dropping" class="drop-target" role="status">{{ t.dropHint }}</div>
     <header class="toolbar documentbar">
       <div class="brand"><img :src="iconURL" alt=""><strong>{{ t.title }}</strong></div>
@@ -294,6 +360,7 @@ onUnmounted(() => { stopPlayback(); operation++; epoch++; cancelStroke();rendere
         <button class="zoom-value" :disabled="!project" title="100% · Ctrl+1" @click="zoom=1">{{ Math.round(zoom * 100) }}%</button>
         <button class="icon-button" :disabled="!project" :aria-label="ui.zoomIn" @click="scale(1.25)"><Icon name="plus"/></button>
       </div>
+      <select class="appearance-select" :aria-label="copy.appearance" :value="appearance" :disabled="changingAppearance" data-testid="appearance" @change="changeAppearance"><option value="system">{{ copy.system }}</option><option value="light">{{ copy.light }}</option><option value="dark">{{ copy.dark }}</option></select>
       <select class="language-select" :aria-label="t.language" :value="language" data-testid="language" @change="changeLanguage"><option value="zh-Hans">简体中文</option><option value="en">English</option></select>
       <button class="icon-button" :aria-label="ui.details" :title="ui.details" data-testid="project-details" @click="showDetails"><Icon name="info"/></button>
     </header>
@@ -323,11 +390,19 @@ onUnmounted(() => { stopPlayback(); operation++; epoch++; cancelStroke();rendere
         <div v-if="issues.length" class="notice">{{ source==='saved' ? t.fallback : t.detailsOnly }} {{ issues.map(labelIssue).join(' · ') }}</div>
         <div ref="stage" class="stage" @wheel="wheel" @pointerdown="panStart" @pointermove="panMove" @pointerup="panEnd" @pointercancel="cancelStroke">
           <div v-if="!project" class="welcome">
-            <form @submit.prevent="create">
-              <h1>{{ t.editor.newCanvas }}</h1><p>{{ ui.transparent }}</p>
-              <div class="new-dimensions"><label>{{ t.editor.width }}<span class="unit-field"><input type="number" v-model.number="newWidth" min="1" max="30000" required><span>px</span></span></label><button class="icon-button" type="button" :aria-label="t.editor.swap" :title="t.editor.swap" @click="[newWidth,newHeight]=[newHeight,newWidth]"><Icon name="swap"/></button><label>{{ t.editor.height }}<span class="unit-field"><input type="number" v-model.number="newHeight" min="1" max="30000" required><span>px</span></span></label></div>
-              <div class="welcome-actions"><button type="button" :disabled="busy" @click="open">{{ t.open }}</button><button class="primary" type="submit" :disabled="busy">{{ t.editor.create }}</button></div>
-            </form>
+            <div class="welcome-heading"><img :src="iconURL" alt=""><div><h1>{{ english ? 'Compositor' : '叠绘' }}</h1><p>{{ copy.subtitle }}</p></div></div>
+            <div class="welcome-actions"><button class="primary" :disabled="busy" data-testid="home-new" @click="newDialog=true">{{ t.editor.newCanvas }}</button><button :disabled="busy" @click="open">{{ t.open }}</button></div>
+            <section class="recent-section" :aria-label="copy.recent">
+              <div class="recent-heading"><strong>{{ copy.recent }}</strong><button class="text-button" :disabled="(!recents.length && !managingRecents) || recentBusy" data-testid="manage-recents" @click="toggleRecentManagement">{{ managingRecents ? copy.done : copy.manage }}</button></div>
+              <template v-if="managingRecents"><p>{{ copy.retention }}</p><div class="recent-controls"><button :disabled="!recents.length || recentBusy" @click="toggleAllRecents">{{ allRecentsChecked ? copy.none : copy.all }}</button><button :disabled="!checkedRecents.size || recentBusy" data-testid="forget-recents" @click="forgetRecents">{{ copy.remove }}</button></div></template>
+              <p v-if="!recents.length" class="recent-empty">{{ copy.empty }}</p>
+              <div class="recent-list" v-else>
+                <template v-for="r in (managingRecents ? recents : recents.slice(0,5))" :key="r.id">
+                  <label v-if="managingRecents" class="recent-row"><input type="checkbox" :checked="checkedRecents.has(r.id)" :disabled="recentBusy" @change="toggleRecent(r.id)"><span>{{ r.name }}</span></label>
+                  <button v-else class="recent-row" :title="r.name" :disabled="busy" @click="openRecent(r.id)"><Icon name="open"/><span>{{ r.name }}</span></button>
+                </template>
+              </div>
+            </section>
             <div class="welcome-secondary"><button class="text-button" :disabled="busy" @click="importImage">{{ t.editor.importImage }}</button><button class="text-button" :disabled="busy" @click="importPSD">{{ t.editor.importPSD }}</button><button class="text-button" :disabled="busy" data-testid="recover" @click="recover">{{ t.editor.recover }}</button></div>
           </div>
           <div v-else-if="source!=='none'" class="canvas-surround" :style="{minWidth:project.manifest.width * zoom + 80 + 'px',minHeight:project.manifest.height * zoom + 80 + 'px'}">
@@ -421,7 +496,7 @@ onUnmounted(() => { stopPlayback(); operation++; epoch++; cancelStroke();rendere
     </div>
     <AiPanel :language="language" :project="project" :busy="busy" :editable="editable" :edit="submitEdit" :history="history"/>
     <CompleteControls :e="full" mode="dialogs" :tool="tool" :disabled="!editable" :selected="selected" :color="color" :size="brushSize" :opacity="brushOpacity" :target="paintTarget"/>
-    <div v-if="newDialog" class="modal-shade" @click.self="newDialog=false"><form class="dialog" role="dialog" aria-modal="true" :aria-label="t.editor.newCanvas" @submit.prevent="create"><h2>{{ t.editor.newCanvas }}</h2><p>{{ ui.transparent }}</p><div class="new-dimensions"><label>{{ t.editor.width }}<input type="number" v-model.number="newWidth" min="1" max="30000" required></label><button class="icon-button" type="button" :aria-label="t.editor.swap" :title="t.editor.swap" @click="[newWidth,newHeight]=[newHeight,newWidth]"><Icon name="swap"/></button><label>{{ t.editor.height }}<input type="number" v-model.number="newHeight" min="1" max="30000" required></label></div><div class="button-row"><button type="button" @click="newDialog=false">{{ t.editor.cancel }}</button><button class="primary" type="submit">{{ t.editor.create }}</button></div></form></div>
+    <div v-if="newDialog" class="modal-shade" @click.self="newDialog=false"><form class="dialog" role="dialog" aria-modal="true" :aria-label="t.editor.newCanvas" @submit.prevent="create"><h2>{{ t.editor.newCanvas }}</h2><p>{{ ui.transparent }}</p><div class="canvas-presets"><label>{{ copy.preset }}<select :value="matchingPreset" data-testid="canvas-preset" @change="choosePreset"><option value="">{{ copy.custom }}</option><optgroup v-for="print in [false,true]" :key="String(print)" :label="print ? copy.print : copy.screen"><option v-for="p in canvasPresets.filter(p=>p.print===print)" :key="p.id" :value="p.id">{{ p.label }}</option></optgroup></select></label></div><div class="new-dimensions"><label>{{ t.editor.width }}<input type="number" v-model.number="newWidth" min="1" max="30000" required></label><button class="icon-button" type="button" :aria-label="t.editor.swap" :title="t.editor.swap" @click="[newWidth,newHeight]=[newHeight,newWidth]"><Icon name="swap"/></button><label>{{ t.editor.height }}<input type="number" v-model.number="newHeight" min="1" max="30000" required></label></div><div class="canvas-dpi"><label>{{ copy.resolution }}<input type="number" v-model.number="newDPI" min="1" max="2400" required data-testid="canvas-dpi"> DPI</label></div><div class="button-row"><button type="button" @click="newDialog=false">{{ t.editor.cancel }}</button><button class="primary" type="submit">{{ t.editor.create }}</button></div></form></div>
     <div v-if="psdDialog" class="modal-shade" @click.self="psdDialog=false"><div class="dialog" role="dialog" aria-modal="true" :aria-label="t.editor.conversion"><h2>{{ t.editor.conversion }}</h2><p>{{ t.editor.conversionNote }}</p><p v-if="project?.manifest.animation">{{ language==='en'?'PSD keeps frame folders with current visibility. Save .comp or GIF to retain animation timing.':'PSD 保留帧文件夹和当前帧的可见性。动画时长请保存在 .comp 或 GIF 中。' }}</p><div class="button-row"><button @click="psdDialog=false">{{ t.editor.cancel }}</button><button :disabled="!layeredPSD || !editable" @click="exportImage('psd')">{{ t.editor.layered }}</button><button :disabled="!editable" class="primary" @click="exportImage('psd',true)">{{ t.editor.flattened }}</button></div></div></div>
     <div v-if="detailsDialog" class="modal-shade" @click.self="detailsDialog=false"><section class="dialog details-dialog" role="dialog" aria-modal="true" :aria-label="ui.details"><div class="dialog-heading"><h2>{{ ui.details }}</h2><button class="icon-button" :aria-label="t.close" @click="detailsDialog=false"><Icon name="close"/></button></div><p>{{ t.sourceNote }}</p><p>{{ t.readonly }} · {{ version }}</p><template v-if="project"><p>{{ ui.source }}：{{ source==='engine'?t.engine:source==='saved'?t.saved:t.metadata }}</p><section class="coverage"><h3>{{ t.coverage }}</h3><dl><div><dt>{{ t.simple }}</dt><dd>{{ project.analysis.coverage.simple }}</dd></div><div><dt>{{ t.pixels }}</dt><dd>{{ project.analysis.coverage.pixelFallback }}</dd></div><div><dt>{{ t.preview }}</dt><dd>{{ project.analysis.coverage.previewOnly }}</dd></div></dl><p>{{ t.coverageNote }}</p><button :disabled="busy" data-testid="copy-report" @click="copyReport">{{ t.copyReport }}</button><small>{{ t.reportPrivacy }}</small><small v-if="reportState!=='idle'" role="status">{{ reportState==='copied'?t.reportCopied:t.reportError }}</small></section><details v-if="selected" class="raw-properties"><summary>{{ t.properties }}</summary><pre>{{ formattedProperties }}</pre></details></template><div class="button-row"><button class="primary" @click="detailsDialog=false">{{ t.close }}</button></div></section></div>
   </div>

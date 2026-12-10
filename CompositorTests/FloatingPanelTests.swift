@@ -127,12 +127,20 @@ struct FloatingPanelTests {
     /// this test built its own window, which the panel quite correctly ignored — and the two
     /// windows together took the test host down.
     @Test func cameraRawDocksToTheDocumentWindow() throws {
+        let document = try #require(NSApp.windows.first { $0.isVisible && !($0 is NSPanel) })
+        let original = document.frame
+        defer { document.setFrame(original, display: true) }
+        // Keep the test's positive drag inside the visible screen: AppKit constrains floating panels there.
+        if let screen = document.screen {
+            let testFrame = screen.visibleFrame.insetBy(dx: 70, dy: 70)
+            document.setFrame(testFrame, display: true)
+        }
         let controller = FloatingPanelController(name: "testCameraRawOpensRight")
+        defer { controller.close() }
         controller.show(title: "Camera Raw Filter", content: Text("Camera Raw").frame(maxWidth: .infinity, maxHeight: .infinity),
                         placement: .dockedToMainWindowRight)
         settle()
         let panel = try #require(NSApp.windows.first { $0.identifier == controller.identifier })
-        let document = try #require(NSApp.windows.first { $0 !== panel && $0.isVisible && !($0 is NSPanel) })
         #expect(abs(panel.frame.maxX - document.frame.maxX) < 2, "on the right edge: \(panel.frame) vs \(document.frame)")
         #expect(abs(panel.frame.height - document.frame.height) < 2, "full height: \(panel.frame) vs \(document.frame)")
 

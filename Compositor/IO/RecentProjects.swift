@@ -20,14 +20,23 @@ final class RecentProjects {
     }
 
     func note(_ url: URL) {
-        NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        FamilyRecentMaintenance.check()
+        FamilyRecentMaintenance.note(url)
         refresh()
     }
     func clear() {
-        NSDocumentController.shared.clearRecentDocuments(nil)
+        FamilyRecentMaintenance.clearAll()
+        refresh()
+    }
+    func remove(_ selected: Set<URL>) {
+        // If every displayed record is selected, clear the system menu, including missing paths.
+        if !urls.isEmpty && Set(urls).isSubset(of: selected) { clear(); return }
+        FamilyRecentMaintenance.remove(selected)
         refresh()
     }
     func refresh() {
-        urls = NSDocumentController.shared.recentDocumentURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+        FamilyRecentMaintenance.check()
+        let existing = FamilyRecentMaintenance.visible().filter { FileManager.default.fileExists(atPath: $0.path) }
+        if urls != existing { urls = existing }
     }
 }

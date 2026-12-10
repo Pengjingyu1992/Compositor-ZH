@@ -86,7 +86,7 @@ struct CompositorApp: App {
                         .disabled(session.document == nil || !applicationDelegate.projects.canStart)
                     Divider()
                     Button("Edit Commands…") { session.showsAutomation = true }.disabled(!session.canEditLayers || session.document == nil)
-                    Button("Batch Export…") { session.openBatchExport() }.disabled(!session.canEditLayers || session.document == nil)
+                    Button("Batch Export…") { session.openBatchExport() }.disabled(!session.canEditLayers || session.document == nil || session.batchExportRunning)
                     Button("Export PNG…") { Task { await applicationDelegate.projects.exportPNG() } }
                         .configuredKeyboardShortcut("e", modifiers: [.command, .shift])
                         .disabled(session.document == nil || !applicationDelegate.projects.canStart)

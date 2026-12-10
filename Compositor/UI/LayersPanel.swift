@@ -15,6 +15,7 @@ struct LayersPanel: View {
                 Text("History").tag(true)
             }
             .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 12).frame(height: ToolHeaderStyle.height)
             .accessibilityIdentifier("sidebarPanel")
             Divider()
@@ -39,7 +40,7 @@ struct LayersPanel: View {
                 DisclosureGroup("Properties", isExpanded: $propertiesExpanded) {
                     LayerAppearanceControls(session: session, layerID: session.activeLayerID).id(session.activeLayerID)
                     LayerLockControls(session: session)
-                }.padding(.horizontal, 10).padding(.vertical, 8)
+                }.padding(.horizontal, 12).padding(.vertical, 8)
                 Divider()
             }
             if let layers = session.document?.layers, !layers.isEmpty {
@@ -86,7 +87,7 @@ struct LayersPanel: View {
                         .disabled(!session.canDeleteLayerTarget)
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 4) // Plus the hit areas' 8 and 12: the original 16.
+                .padding(.horizontal, 4).padding(.vertical, 4) // Icon centers align within the same side insets.
             }
 
         }

@@ -41,9 +41,10 @@ struct RoundThreeTests {
         let p = try #require(c.data?.assumingMemoryBound(to: UInt8.self))
         return (0..<image.height).flatMap { Array(UnsafeBufferPointer(start: p + $0 * c.bytesPerRow, count: image.width * 4)) }
     }
-    private func record(_ s: EditorSession, version: Int = ProjectManifest.current) throws -> RecoveryRecord {
-        RecoveryRecord(documentID: try #require(s.document?.id), revision: s.history.currentRevision,
-                       projectVersion: version, title: "未保存中文文档", originalPath: nil, date: Date())
+    private func record(_ s: EditorSession, version: Int? = nil) throws -> RecoveryRecord {
+        let snapshot = try #require(s.projectSnapshot())
+        return RecoveryRecord(documentID: snapshot.manifest.documentID, revision: s.history.currentRevision,
+                       projectVersion: version ?? snapshot.manifest.version, title: "未保存中文文档", originalPath: nil, date: Date())
     }
     private func edit(_ s: EditorSession, opacity: Double) {
         s.beginEdit("Opacity"); s.document?.layers[0].opacity = opacity; s.endEdit()
@@ -82,7 +83,11 @@ struct RoundThreeTests {
         s.recovery = coord
         for i in 1...50 { edit(s, opacity: Double(i) / 100) }
         s.beginEdit("Move Layer"); s.document?.layers[0].transform.origin.x = 2
-        await coord.flush(); #expect(try await store.entries().isEmpty)
+        await coord.flush()
+        let checkpoint = try #require(try await store.entries().first)
+        let committed = try await store.load(checkpoint.url)
+        #expect(committed.manifest.layers[0].opacity == 0.5)
+        #expect(committed.manifest.layers[0].transform.origin.x == 0)
         s.endEdit()
         for _ in 0..<40 {
             if try await store.entries().first?.record?.revision == s.history.currentRevision { break }
@@ -108,8 +113,8 @@ struct RoundThreeTests {
         let tiny = RecoveryStore(directory: dir, byteLimit: 1)
         do { try await tiny.write(snapshot, record: r); #expect(false) } catch { #expect(error is RecoveryError) }
         var bad = snapshot.manifest; bad.version = 99
-        do { try await store.write(ProjectSnapshot(manifest: bad, images: snapshot.images), record: try record(s, version: 99)); #expect(false) }
-        catch { print("Invalid recovery snapshot rejected: \(error)"); #expect(error is ProjectError) }
+        do { try await store.write(ProjectSnapshot(manifest: bad, images: snapshot.images), record: try record(s, version: r.projectVersion)); #expect(false) }
+        catch { #expect(error is RecoveryError) }
         #expect(try Data(contentsOf: entry.url.appendingPathComponent("recovery.json")) == metadata)
         #expect(try Data(contentsOf: entry.url.appendingPathComponent("manifest.json")) == manifest)
         let other = try session()

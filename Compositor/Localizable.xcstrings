@@ -1,6 +1,101 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "全选": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Select All"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "全选"}}}},
+    "取消全选": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Deselect All"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "取消全选"}}}},
+    "完成": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Done"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "完成"}}}},
+    "暂无最近使用记录。": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No recent projects."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "暂无最近使用记录。"}}}},
+    "每 30 天自动清除记录，不删除文件。": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recent entries clear every 30 days without deleting files."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "每 30 天自动清除记录，不删除文件。"}}}},
+    "移除所选": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Remove Selected"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "移除所选"}}}},
+    "管理": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Manage"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "管理"}}}},
+    "Print sizes": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "打印尺寸"}}}},
+    "Preset sizes for screens, print, and common formats": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "屏幕、打印与常用尺寸预设"}}}},
+    "A3 (297 × 420 mm)": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "A3（297 × 420 毫米）"}}}},
+    "A4 (210 × 297 mm)": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "A4（210 × 297 毫米）"}}}},
+    "A5 (148 × 210 mm)": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "A5（148 × 210 毫米）"}}}},
+    "A6 (105 × 148 mm)": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "A6（105 × 148 毫米）"}}}},
+    "US Letter (8.5 × 11 in)": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "美式信纸（8.5 × 11 英寸）"}}}},
+    "4 × 6 in Photo": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "4 × 6 英寸照片"}}}},
+    "5 × 7 in Photo": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "5 × 7 英寸照片"}}}},
+    "打开的项目会显示在这里。": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Opened projects will appear here."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "打开的项目会显示在这里。"}}}},
+    "最近使用": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recent Projects"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "最近使用"}}}},
+    "浅色": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Light"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "浅色"}}}},
+    "深色": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dark"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "深色"}}}},
+    "界面外观": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Appearance"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "界面外观"}}}},
+    "跟随系统": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Follow System"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "跟随系统"}}}},
+    "Nothing visible to transform yet.": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "暂时没有可变换的内容。"}}}},
+    "Use Brush": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "使用画笔"}}}},
+    "%@ copy": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "%@ 副本"}}}},
+  "Save changes to “%@” before closing?": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "关闭前要保存对“%@”的更改吗？"
+        }
+      }
+    }
+  },
+  "Project has unsaved changes": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "有未保存的更改"
+        }
+      }
+    }
+  },
+  "Select a layer to transform.": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "选中图层后可变换。"
+        }
+      }
+    }
+  },
+  "Select a visible layer with content to transform.": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "选择有内容且可见的图层后可变换。"
+        }
+      }
+    }
+  },
+    "More Transform Options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多变换选项"
+          }
+        }
+      }
+    },
+  "Color Profile": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "色彩配置文件"
+        }
+      }
+    }
+  },
+  "Output: sRGB (original profile is not retained)": {
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "输出为 sRGB（不保留原配置文件）"
+        }
+      }
+    }
+  },
     "Drag image to another app": {
       "extractionState": "manual",
       "localizations": {

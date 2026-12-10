@@ -12,6 +12,14 @@
 
 The macOS edition localizes and extends **[Compositor](https://github.com/robbietilton/Compositor)** by **[Robbie Tilton](https://github.com/robbietilton)**. The Windows edition uses the compositing engine from **[Pentrado](https://github.com/jtydhr88/pentrado)** by **[Terry Jia / jtydhr88](https://github.com/jtydhr88)**, with a new desktop interface, editing operations and `.comp` project bridge. Pentrado also informs arrangement, symmetry and editing design. Thank you to both authors and their contributors for sharing their work. This community edition focuses on Chinese localization, fixes and practical improvements, with the hope that useful changes can benefit the upstream projects too.
 
+## 最新界面 / Current macOS interface
+
+macOS 40.65 实拍。图中使用为发布单独制作的「形与光」示例。 / Captured in macOS build 40.65 using a purpose-made demo project.
+
+![叠绘 40.65 深色编辑工作区 / Dark editor workspace](docs/assets/macos-workspace-dark-40.65.png)
+
+[浅色编辑界面 / Light editor](docs/assets/macos-workspace-light-40.65.png) · [启动页 / Start screen](docs/assets/macos-start-40.65.png)
+
 ## macOS 与 Windows 的区别 / macOS and Windows differences
 
 两版面向图层绘画与图像编辑，采用不同的界面、渲染及编辑实现。下表说明当前版本的实际差异。
@@ -28,13 +36,13 @@ Both editions support painting and image editing with layers, with different UI,
 | 语言切换 / Language switching | 保存语言选择后重启生效。 / The saved language choice takes effect after restarting. | 简体中文 / English 即时切换，选择保留到下次启动。 / Chinese/English switching is immediate and persists. |
 | 安装包 / Packages | `.app` 压缩包。 / A ZIP containing the app. | EXE 安装向导或便携 ZIP。 / An EXE installer or portable ZIP. |
 
-**项目兼容性：**macOS 1.4.8（40.43）读取 `.comp` v1–17；没有新增格式功能的项目仍保存为 v13，可编辑滤镜或持久液化使用 v14，新通道半调配方使用 v15，动画项目使用 v16，保留原始 PNG 资源的项目使用 v17。旧版叠绘不能打开 v17。已发布的 Windows 0.3.0 安装包创建 v11 项目并保留读取到的 v12/v13 元数据，不支持 v14–17；交换此类项目时请导出 PSD/图像。Windows 源码已增加动画和 EPS/GIF 支持，尚未包含在 0.3.0 安装包中。交换项目时需复制整个 `.comp` 文件夹。两套渲染器及系统字体可能产生不同的文字排版、滤镜或效果结果；Windows 的画质基准定标仍待完成。Windows 遇到不能准确编辑的可见属性时，会明确使用项目保存的预览并限制编辑，同时保留未知字段和未改动资源。功能同名也可能采用不同算法，具体使用范围见各版说明。安装包均可直接使用，无需编译或安装开发工具。
+**项目兼容性：**macOS 1.4.8（40.65）读取 `.comp` v1–17；没有新增格式功能的项目仍保存为 v13，可编辑滤镜或持久液化使用 v14，新通道半调配方使用 v15，动画项目使用 v16，保留原始 PNG 资源的项目使用 v17。旧版叠绘不能打开 v17。已发布的 Windows 0.3.0 安装包创建 v11 项目并保留读取到的 v12/v13 元数据，不支持 v14–17；交换此类项目时请导出 PSD/图像。Windows 源码已增加动画和 EPS/GIF 支持，尚未包含在 0.3.0 安装包中。交换项目时需复制整个 `.comp` 文件夹。两套渲染器及系统字体可能产生不同的文字排版、滤镜或效果结果；Windows 的画质基准定标仍待完成。Windows 遇到不能准确编辑的可见属性时，会明确使用项目保存的预览并限制编辑，同时保留未知字段和未改动资源。功能同名也可能采用不同算法，具体使用范围见各版说明。安装包均可直接使用，无需编译或安装开发工具。
 
-**Project compatibility:** macOS 1.4.8 (40.43) reads `.comp` v1–17: projects without newer format features still use v13, editable filters and saved Liquify use v14, channel-screen halftone recipes use v15, animation uses v16, and retained original PNG resources require v17. Older Compositor builds cannot open v17. The published Windows 0.3.0 package creates v11 projects and preserves v12/v13 metadata; it cannot open v14–17. Exchange these projects as rendered PSD/images. Animation and EPS/GIF support have been added to Windows source but are not in the 0.3.0 package. Transfer the entire project folder. Different renderers and system fonts can produce different text layouts, filter results and effects; Windows image-quality calibration remains pending. When Windows cannot accurately edit a visible property, it explicitly uses the saved preview and restricts editing while preserving unknown fields and unchanged resources. Similarly named features can use different algorithms; consult each edition's documentation. Downloaded packages run directly without compilation or developer tools.
+**Project compatibility:** macOS 1.4.8 (40.65) reads `.comp` v1–17: projects without newer format features still use v13, editable filters and saved Liquify use v14, channel-screen halftone recipes use v15, animation uses v16, and retained original PNG resources require v17. Older Compositor builds cannot open v17. The published Windows 0.3.0 package creates v11 projects and preserves v12/v13 metadata; it cannot open v14–17. Exchange these projects as rendered PSD/images. Animation and EPS/GIF support have been added to Windows source but are not in the 0.3.0 package. Transfer the entire project folder. Different renderers and system fonts can produce different text layouts, filter results and effects; Windows image-quality calibration remains pending. When Windows cannot accurately edit a visible property, it explicitly uses the saved preview and restricts editing while preserving unknown fields and unchanged resources. Similarly named features can use different algorithms; consult each edition's documentation. Downloaded packages run directly without compilation or developer tools.
 
 ## 下载与使用 / Download and use
 
-**[macOS 1.4.8（40.43）](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.11)** 恢复副本支持逐项勾选、⌘A 全选、取消全选和批量删除。确认对话框会显示所选数量。 / **[macOS 1.4.8 (40.43)](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.11)** adds individual selection, ⌘A to select all, deselect all, and batch deletion in Recovery Copies. The confirmation shows how many copies are selected.
+**[macOS 1.4.8（40.65）](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** 恢复副本支持逐项勾选、⌘A 全选、取消全选和批量删除。确认对话框会显示所选数量。 / **[macOS 1.4.8 (40.65)](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** adds individual selection, ⌘A to select all, deselect all, and batch deletion in Recovery Copies. The confirmation shows how many copies are selected.
 
 ### Windows 10 / 11
 
@@ -74,7 +82,7 @@ Both editions support painting and image editing with layers, with different UI,
 | 1.4.8 上游更新 / Upstream updates | RAW 与半透明效果修复、命令搜索、重复滤镜、画布全屏、导航器、增强扫描线、打印单位、WebP 导入和自定义裁剪。 / RAW and translucent-effect fixes, command search, last-filter repeat, canvas-only view, Navigator, enhanced Scanlines, print units, WebP import and custom crop ratios. |
 | 导出与印刷预览 / Export and print preview | PNG/JPEG/PDF 尺寸预览、CMYK 转换预览、ICC 配置及 CMYK TIFF 导出；文档保持 RGB。详见 [使用说明](docs/macos-upstream-1.4.8.md)。 / Sized PNG/JPEG/PDF previews, CMYK conversion proofing, ICC profiles and CMYK TIFF output; documents remain RGB. See the [guide](docs/macos-upstream-1.4.8.md). |
 | 稳定性 / Reliability | 编辑许可与异步提交检查；修复尺寸调整时效果丢失等问题。 / Edit permissions, guarded asynchronous commits, and fixes including effects preservation during resizing. |
-| 新图标 / New icon | 薄荷绿、珊瑚粉、柔黄与淡紫的叠层图标。 / A layered icon in mint, coral, soft yellow, and lavender. |
+| 新图标 / New icon | 与应用内一致的多彩蝴蝶图标。 / The multicolored butterfly icon shown in the app. |
 | 海报与照片编辑 / Poster and photo editing | 可编辑填充和图层叠加样式、手动修边、彩色半调、中文竖排、可选颜色、通道混合器、`.cube` LUT、多尺寸导出，以及 CLI/MCP 批量命令。详见 [使用说明](docs/macos-poster-batch.md)。 / Editable fills and layer overlays, manual edge refinement, color halftone, vertical Chinese text, selective color, channel mixer, `.cube` LUTs, multi-size export, and CLI/MCP batch commands. See the [feature guide](docs/macos-poster-batch.md). |
 | 基础滤镜栈 / Basic filter stack | 普通像素层保留原图，支持模糊、杂色、彩色半调及 LUT 的排序、启停、参数与选区范围；保存后可再编辑。 / Keep a pixel layer's source and re-edit blur, noise, color halftone and LUT steps, including order, enablement, settings and captured selections. |
 | 持久液化 / Saved Liquify | 保存位移、冻结区域及画笔参数，重开后可继续修改；复用现有高级液化。详见 [两项功能说明](docs/macos-editable-filters.md)。 / Reopen saved displacement, frozen areas and brush settings in the existing Advanced Liquify workspace; see the [guide](docs/macos-editable-filters.md). |

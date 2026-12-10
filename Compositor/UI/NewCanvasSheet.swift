@@ -67,6 +67,7 @@ struct NewCanvasSheet: View {
     let session: EditorSession
     var onCreate: ((Int, Int, Double, CGColor?) -> Void)? = nil
     var onOpen: (() -> Void)? = nil
+    var onBack: (() -> Void)? = nil
     @State private var width = "1920"
     @State private var height = "1080"
     /// Always starting from the common case: remembered print settings turned the default 1920 × 1080 into inches,
@@ -75,7 +76,6 @@ struct NewCanvasSheet: View {
     @State private var resolution = 72.0
     @State private var background = NewCanvasBackground.transparent
     @State private var suggestedClipboardSize = false
-    @State private var customSize = false
     @FocusState private var focusedField: Field?
     private enum Field { case width, height }
     private var pixelWidth: Int? { unit.pixels(width, resolution: resolution) }
@@ -94,7 +94,6 @@ struct NewCanvasSheet: View {
     }
     /// Fills in a size given in pixels, written in the unit in use.
     private func setPixels(_ w: Int, _ h: Int) {
-        customSize = false
         width = unit.text(w, resolution: resolution)
         height = unit.text(h, resolution: resolution)
     }
@@ -131,16 +130,21 @@ struct NewCanvasSheet: View {
 
     private func card(width: CGFloat, compact: Bool) -> some View {
         let padding: CGFloat = 18
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("New canvas").font(.system(size: 18, weight: .semibold))
+                Text("Set your canvas size and start creating.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
             if compact {
                 settings
                 canvasPreview(height: 100)
             } else {
-                HStack(spacing: 14) {
+                HStack(alignment: .center, spacing: 18) {
                     settings.frame(maxWidth: .infinity)
-                    Rectangle().fill(.primary.opacity(0.10)).frame(width: 1)
-                    canvasPreview(height: 132)
-                        .frame(width: max(132, (width - padding * 2 - 29) * 0.30))
+                    canvasPreview(height: 112)
+                        .frame(width: max(142, (width - padding * 2 - 18) * 0.33))
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -149,9 +153,9 @@ struct NewCanvasSheet: View {
         }
         .padding(padding)
         .background(reduceTransparency ? AnyShapeStyle(.background) : AnyShapeStyle(.ultraThinMaterial),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.14), lineWidth: 1)
                 .allowsHitTesting(false)
         }
@@ -160,11 +164,6 @@ struct NewCanvasSheet: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("New canvas").font(.system(size: 18, weight: .semibold))
-                Text("Set your canvas size and start creating.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Common sizes").font(.system(size: 11, weight: .medium))
@@ -175,15 +174,6 @@ struct NewCanvasSheet: View {
                     quickPreset("1080P", width: 1920, height: 1080)
                     quickPreset("4K", width: 3840, height: 2160)
                     quickPreset(L10n.text("Square canvas"), width: 1080, height: 1080)
-                    Button {
-                        customSize = true
-                        focusedField = .width
-                    } label: {
-                        Text("Custom").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(CanvasChoiceStyle(selected: customSize || !matchesQuickPreset))
-                    .accessibilityIdentifier("customCanvasSize")
-                    .accessibilityAddTraits(customSize || !matchesQuickPreset ? .isSelected : [])
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
@@ -212,7 +202,7 @@ struct NewCanvasSheet: View {
                     dimension("Height", text: $height, field: .height)
                 }
             }
-            HStack(alignment: .top, spacing: 42) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Background").font(.system(size: 11, weight: .medium))
                     Menu {
@@ -303,12 +293,8 @@ struct NewCanvasSheet: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var matchesQuickPreset: Bool {
-        [(1920, 1080), (3840, 2160), (1080, 1080)].contains { pixelWidth == $0.0 && pixelHeight == $0.1 }
-    }
-
     private func quickPreset(_ title: String, width: Int, height: Int) -> some View {
-        let selected = !customSize && pixelWidth == width && pixelHeight == height
+        let selected = pixelWidth == width && pixelHeight == height
         return Button { setPixels(width, height) } label: {
             Text(verbatim: title).frame(maxWidth: .infinity)
         }
@@ -316,27 +302,49 @@ struct NewCanvasSheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private func setPrintPreset(_ preset: PrintCanvasPreset) {
+        focusedField = nil
+        resolution = 300
+        unit = preset.unit
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+            .grouping(.never).locale(Locale(identifier: "en_US_POSIX"))
+        width = preset.width.formatted(style)
+        height = preset.height.formatted(style)
+    }
+
     private var presetMenu: some View {
         Menu {
-            Picker("Size", selection: preset) {
-                Text("Custom").tag(CanvasPreset?.none)
-                ForEach(CanvasPreset.groups.indices, id: \.self) { group in
-                    Divider()
-                    ForEach(CanvasPreset.groups[group]) { Text(L10n.text($0.title)).tag(CanvasPreset?.some($0)) }
+            Section("Print sizes") {
+                ForEach(PrintCanvasPreset.all) { item in
+                    Button(L10n.text(item.title)) { setPrintPreset(item) }
                 }
             }
-            .pickerStyle(.inline).labelsHidden()
+            Divider()
+            ForEach(CanvasPreset.groups.indices, id: \.self) { group in
+                if group > 0 { Divider() }
+                ForEach(CanvasPreset.groups[group]) { item in
+                    Button { setPixels(item.width, item.height) } label: {
+                        if pixelWidth == item.width && pixelHeight == item.height {
+                            Label(L10n.text(item.title), systemImage: "checkmark")
+                        } else {
+                            Text(L10n.text(item.title))
+                        }
+                    }
+                }
+            }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary).frame(width: 24, height: 18).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("Preset sizes for screens and common formats")
+        .help("Preset sizes for screens, print, and common formats")
         .accessibilityLabel("Preset sizes")
     }
 
     private func canvasPreview(height: CGFloat) -> some View {
         VStack(spacing: 8) {
+            Text("Canvas preview").font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
             GeometryReader { geometry in
                 if let width = pixelWidth, let height = pixelHeight {
                     let scale = min(geometry.size.width / CGFloat(width), geometry.size.height / CGFloat(height))
@@ -374,6 +382,14 @@ struct NewCanvasSheet: View {
             }
             .foregroundStyle(.secondary).monospacedDigit()
         }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(.primary.opacity(0.032), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(.primary.opacity(0.09), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 
     private func aspectRatio(width: Int, height: Int) -> String {
@@ -395,14 +411,26 @@ struct NewCanvasSheet: View {
         if compact {
             VStack(spacing: 8) {
                 fileActions
-                createButton.frame(maxWidth: .infinity)
+                confirmActions
             }
         } else {
             HStack(spacing: 8) {
                 fileActions
                 Spacer(minLength: 12)
-                createButton
+                confirmActions
             }
+        }
+    }
+
+    private var confirmActions: some View {
+        HStack(spacing: 8) {
+            if let onBack {
+                Button("Cancel", action: onBack)
+                    .configuredNativeShortcut(.escape)
+                    .buttonStyle(CanvasActionStyle())
+                    .accessibilityIdentifier("familyStart.back")
+            }
+            createButton
         }
     }
 
@@ -420,21 +448,10 @@ struct NewCanvasSheet: View {
             if let onCreate { onCreate(w, h, resolution, background.color) }
             else { session.createDocument(width: w, height: h, emptyLayer: true, resolution: resolution, background: background.color) }
         } label: {
-            HStack(spacing: 10) {
-                Text("Create canvas")
-                Image(systemName: "arrow.right")
-            }
-            .frame(minWidth: 92)
+            Text("Create canvas").frame(minWidth: 64)
         }
         .configuredNativeShortcut(.return).buttonStyle(CanvasActionStyle(primary: true))
         .disabled(!valid).accessibilityIdentifier("createCanvas")
-    }
-
-    /// The preset the fields match, or nil (Custom); choosing one fills them in, in the unit in use.
-    private var preset: Binding<CanvasPreset?> {
-        Binding(get: { customSize ? nil : CanvasPreset.all.first { $0.width == pixelWidth && $0.height == pixelHeight } },
-                set: { if let chosen = $0 { setPixels(chosen.width, chosen.height) }
-                       else { customSize = true; focusedField = .width } })
     }
 
     static func clipboardDimensions(_ pasteboard: NSPasteboard = .general) -> (width: Int, height: Int)? {
@@ -494,17 +511,18 @@ private struct CanvasChoiceStyle: ButtonStyle {
 private struct CanvasActionStyle: ButtonStyle {
     var primary = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11, weight: .medium)).labelStyle(.titleAndIcon)
-            .padding(.horizontal, 12).frame(height: 30)
+            .font(.system(size: 12, weight: primary ? .semibold : .medium)).labelStyle(.titleAndIcon)
+            .padding(.horizontal, 14).frame(minWidth: 72, minHeight: 30)
             .foregroundStyle(primary ? Color.white : .primary)
             .background(primary ? Color.accentColor.opacity(configuration.isPressed ? 0.75 : 1)
-                        : .primary.opacity(configuration.isPressed ? 0.12 : 0.035), in: RoundedRectangle(cornerRadius: 6))
+                        : .primary.opacity(configuration.isPressed ? 0.13 : 0.07), in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: 6).strokeBorder(primary ? .white.opacity(0.12) : .primary.opacity(0.16))
+                Capsule().strokeBorder(primary ? .white.opacity(0.14) : .primary.opacity(contrast == .increased ? 0.48 : 0.13))
             }
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.45)
     }
 }
@@ -537,4 +555,23 @@ struct CanvasPreset: Identifiable, Hashable {
         ],
     ]
     static let all = groups.flatMap { $0 }
+}
+
+/// Physical paper sizes stay exact in the size fields. Pixel dimensions are derived at the selected DPI.
+private struct PrintCanvasPreset: Identifiable {
+    let title: String
+    let width: Double
+    let height: Double
+    var unit: NewCanvasUnit = .millimeters
+    var id: String { title }
+
+    static let all = [
+        Self(title: "A3 (297 × 420 mm)", width: 297, height: 420),
+        Self(title: "A4 (210 × 297 mm)", width: 210, height: 297),
+        Self(title: "A5 (148 × 210 mm)", width: 148, height: 210),
+        Self(title: "A6 (105 × 148 mm)", width: 105, height: 148),
+        Self(title: "US Letter (8.5 × 11 in)", width: 8.5, height: 11, unit: .inches),
+        Self(title: "4 × 6 in Photo", width: 4, height: 6, unit: .inches),
+        Self(title: "5 × 7 in Photo", width: 5, height: 7, unit: .inches),
+    ]
 }

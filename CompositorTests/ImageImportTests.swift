@@ -115,10 +115,14 @@ struct ImageImportTests {
         } catch ImageImportError.unreadable { }
         let gif = try fixture(.gif)
         defer { try? FileManager.default.removeItem(at: gif) }
+        let still = try await ImageImporter.shared.decode(gif)
+        #expect(still.image.width > 0 && still.image.height > 0)
+        let animation = try await ImageImporter.shared.decodeGIF(gif, remainingPixels: 1_000_000)
+        #expect(animation.frames.count == 1)
         do {
-            _ = try await ImageImporter.shared.decode(gif)
-            Issue.record("Unsupported image should fail")
-        } catch ImageImportError.unsupported { }
+            _ = try await ImageImporter.shared.decodeGIF(gif, remainingPixels: 0)
+            Issue.record("GIF without a pixel budget should fail")
+        } catch ImageImportError.gifTooLarge { }
     }
 
     @Test func importPlacementAndPartialFailure() async throws {

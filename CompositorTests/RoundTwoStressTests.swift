@@ -98,6 +98,94 @@ struct RoundTwoStressTests {
         for layer in try #require(s.document).layers where !layer.isGroup { #expect(layer.origin.x == 0) }
     }
 
+    @Test func arrangeMenuInvalidatesOnSelectionLockAndVisibilityChanges() {
+        let a = layer("First", x: 10), b = layer("Second", x: 30), c = layer("Third", x: 50)
+        let s = session([a, b, c])
+        #expect(s.canArrange(.horizontalGaps))
+        s.lockDocumentID = s.document?.id
+        s.layerLocks = [b.id: .position]
+        #expect(!s.canArrange(.left))
+        s.layerLocks = [:]
+        #expect(s.canArrange(.left))
+        s.document?.layers[1].isVisible = false
+        #expect(!s.canArrange(.left))
+        s.selectedLayerIDs = [a.id, c.id]
+        #expect(s.canArrange(.left) && !s.canArrange(.horizontalGaps))
+        s.arrangeReference = .keyObject(b.id)
+        #expect(!s.canArrange(.left))
+    }
+
+    @Test func backgroundBatchExportReleasesTabsAndKeepsFrozenPixels() async throws {
+        let workspace = ProjectWorkspace()
+        let other = workspace.current
+        other.session.createDocument(width: 64, height: 64, emptyLayer: true)
+        let tab = workspace.addTab(reuseEmpty: false)
+        let s = tab.session
+        s.createDocument(width: 128, height: 128, emptyLayer: true,
+                         background: CGColor(red: 0.6, green: 0.2, blue: 0.1, alpha: 1))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for cancel in [false, true] {
+            s.openBatchExport()
+            let draft = try #require(s.batchExportDraft)
+            var options = BatchExportOptions()
+            options.longSides = [0, 256, 512, 1024, 2048, 3072]
+            let runFolder = dir.appendingPathComponent(cancel ? "cancel" : "success")
+            try FileManager.default.createDirectory(at: runFolder, withIntermediateDirectories: false)
+            s.startBatchExport(options, folder: runFolder, draftID: draft.id)
+            #expect(s.batchExportDraft == nil && s.batchExportRunning && !s.isProjectBusy)
+            workspace.select(other.id)
+            #expect(workspace.current === other)
+            other.session.addBlankLayer()
+            if cancel { s.stopBatchExport() }
+            await s.finishBatchExport()
+            #expect(!s.batchExportRunning && s.batchExportError == nil)
+            let results = try FileManager.default.contentsOfDirectory(at: runFolder, includingPropertiesForKeys: nil)
+            if cancel { #expect(results.isEmpty) }
+            else {
+                let output = try #require(results.first)
+                #expect(try FileManager.default.contentsOfDirectory(atPath: output.path).count == 6)
+            }
+            workspace.select(tab.id)
+        }
+        #expect(other.session.document?.layers.count == 3 && s.document?.layers.count == 1)
+    }
+
+    @Test func largeFolderSelectionMovesAsOneUndoableBlock() throws {
+        if benchmarkOnly { return }
+        let layers = (0..<1_200).map { layer("L\($0)") }
+        let s = session(layers)
+        let base = try #require(s.document)
+        let selected = Array(layers[400..<800].reversed().map(\.id))
+        let target = try #require(layers.first?.id)
+        #expect(s.canPlaceLayers(Set(selected), in: nil))
+        #expect(s.placeUnclippedLayers(selected, in: nil, above: target, atBottom: false) == true)
+        let moved = try #require(s.document)
+        #expect(Array(moved.layers[1...400].map(\.id)) == Array(selected.reversed()))
+        #expect(s.selectedLayerIDs == Set(selected))
+        s.undo()
+        #expect(s.document == base)
+        s.redo()
+        #expect(s.document == moved)
+    }
+
+    @Test func batchHierarchyChecksPreserveNestedSelectionAndLocks() {
+        if benchmarkOnly { return }
+        var root = layer("Root"); root.isGroup = true
+        var folder = layer("Nested"); folder.isGroup = true; folder.parentID = root.id
+        var child = layer("Child"); child.parentID = folder.id
+        let peer = layer("Peer")
+        let s = session([root, folder, child, peer])
+        #expect(s.descendantIDs(of: Set([root.id, folder.id, peer.id])) == Set([folder.id, child.id]))
+        #expect(!s.canPlaceLayers(Set([root.id, peer.id]), in: folder.id))
+        #expect(s.canPlaceLayers(Set([child.id, peer.id]), in: folder.id))
+        s.lockDocumentID = s.document?.id
+        s.layerLocks = [folder.id: .all]
+        #expect(!s.canPlaceLayers(Set([child.id, peer.id]), in: nil))
+        #expect(!s.canPlaceLayers(Set([peer.id]), in: folder.id))
+    }
+
     @Test func sustainedArrangeUndoRedoAndFailurePreserveHistory() throws {
         if benchmarkOnly { return }
         let layers = (0..<96).map { layer("L\($0)", x: CGFloat(1 + $0 * 7), y: CGFloat($0 % 8)) }

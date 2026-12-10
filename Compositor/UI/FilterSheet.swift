@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The open filter's panel: its settings, Preview, and Cancel / OK.
+/// The open filter's panel: its settings, Preview, and Cancel / Apply.
 struct FilterSheet: View {
     @Bindable var session: EditorSession
     private var edit: FilterEdit? { session.filterEdit }
@@ -160,7 +160,7 @@ struct FilterSheet: View {
             HStack {
                 Button("Cancel") { session.cancelFilter() }.configuredNativeShortcut(.escape)
                 Spacer()
-                // While the preview is being worked out (Remove Background's mask, Content-Aware Fill) OK waits, so
+                // While the preview is being worked out (Remove Background's mask, Content-Aware Fill) Apply waits, so
                 // the panel says what it is waiting for rather than showing a disabled button and nothing else.
                 // Only the slow filters say so: a quick preview (Dither, a blur) toggling this at every slider step would
                 // make the panel flicker as it grows and shrinks.
@@ -169,7 +169,7 @@ struct FilterSheet: View {
                     Text(L10n.text(edit?.committing == true ? "Applying…" : "Working…"))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                Button("OK") { Task { await session.commitFilter() } }
+                Button("Apply") { Task { await session.commitFilter() } }
                     .configuredNativeShortcut(.return).buttonStyle(.borderedProminent)
                     .disabled(edit?.kind.isAutomatic == true && (edit?.preparing == true || edit?.previewError != nil))
             }

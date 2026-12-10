@@ -331,6 +331,7 @@ final class EditorSession {
     var batchExportDraft: BatchExportDraft?
     var batchExportRunning = false
     var batchExportResult: String?
+    var batchExportError: String?
     var batchExportCompleted = 0
     var batchExportTotal = 0
     @ObservationIgnored var batchExportTask: Task<Void, Never>?
@@ -463,10 +464,17 @@ final class EditorSession {
         }
     }
     /// The upright box around `groupTransformMembers`.
-    var groupTransformBox: LayerTransform? {
-        let points = groupTransformMembers.flatMap { DistortWarp.corners(of: $0.transform) }
-        guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
-              let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return nil }
+    var groupTransformBox: LayerTransform? { Self.bounds(of: groupTransformMembers) }
+    private static func bounds(of layers: [ImageLayer]) -> LayerTransform? {
+        guard !layers.isEmpty else { return nil }
+        var minX = CGFloat.infinity, minY = CGFloat.infinity
+        var maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
+        for layer in layers {
+            for point in DistortWarp.corners(of: layer.transform) {
+                minX = min(minX, point.x); minY = min(minY, point.y)
+                maxX = max(maxX, point.x); maxY = max(maxY, point.y)
+            }
+        }
         return LayerTransform(origin: CGPoint(x: minX, y: minY), size: CGSize(width: max(1, maxX - minX), height: max(1, maxY - minY)))
     }
     func selectLayer(_ id: UUID?) {
@@ -531,15 +539,18 @@ final class EditorSession {
 
     func beginTransform(persistent: Bool = true) {
         cancelCrop()
-        guard transformEdit == nil, canTransform, let layer = activeLayer else { return }
-        tool = .move
+        guard transformEdit == nil, let layer = activeLayer else { return }
         if transformsAsGroup {
+            guard canEditLayers, allowsSelectedLayerEdits(.position, descendants: true) else { return }
             let members = groupTransformMembers
-            guard let box = groupTransformBox else { return }
+            guard let box = Self.bounds(of: members) else { return }
+            tool = .move
             transformEdit = TransformEdit(layerID: layer.id, draft: box, persistent: persistent,
                 group: TransformGroup(box: box, originals: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0.transform) })))
             return
         }
+        guard canTransform else { return }
+        tool = .move
         // An unlinked mask, when selected, transforms on its own; linked, layer and mask move together.
         let maskAlone = isMaskSelected && layer.mask?.isLinked == false
         transformEdit = TransformEdit(layerID: layer.id, draft: maskAlone ? layer.maskTransform : layer.transform,
@@ -556,7 +567,7 @@ final class EditorSession {
         guard canTransform else { return }
         let selection = selectedLayerIDs
         // Bottom to top, so the copies keep the order they had.
-        let carried = selection.reduce(into: Set<UUID>()) { $0.formUnion(descendantIDs(of: $1)) }
+        let carried = descendantIDs(of: selection)
         let targets = (document?.layers ?? []).filter { selection.contains($0.id) && !carried.contains($0.id) }.map(\.id)
         guard !targets.isEmpty else { return }
         beginEdit(targets.count > 1 ? "Duplicate Layers" : "Duplicate Layer")
@@ -586,18 +597,21 @@ final class EditorSession {
         if edit.mask { commitMaskTransform(edit); return }
         if let corners = edit.corners { commitDistort(edit, corners: corners); return }
         if let group = edit.group {
-            guard edit.draft.isValid else { return }
+            guard edit.draft.isValid, var next = document else { return }
             beginEdit("Transform Layers")
-            for (id, original) in group.originals {
-                guard let index = document?.layers.firstIndex(where: { $0.id == id }) else { continue }
+            // Walk once and publish one document change. Updating the observed array once
+            // per selected layer both rescans the array and invalidates the canvas repeatedly.
+            for index in next.layers.indices {
+                guard let original = group.originals[next.layers[index].id] else { continue }
                 let moved = original.following(from: group.box, to: edit.draft)
                 guard moved.isValid else { continue }
-                if let mask = document?.layers[index].mask {
-                    document?.layers[index].mask?.placement = mask.placement(movingLayer: original, to: moved)
+                if let mask = next.layers[index].mask {
+                    next.layers[index].mask?.placement = mask.placement(movingLayer: original, to: moved)
                 }
-                document?.layers[index].transform = moved
-                redrawShape(at: index)
+                next.layers[index].transform = moved
+                Self.redrawShape(in: &next.layers[index])
             }
+            document = next
             endEdit()
             return
         }
@@ -615,7 +629,8 @@ final class EditorSession {
         guard let edit = transformEdit else { return }
         transformEdit = nil
         if let duplicate = transformDuplicate {
-            let removed = duplicate.copies.reduce(into: Set(duplicate.copies)) { $0.formUnion(descendantIDs(of: $1)) }
+            let copies = Set(duplicate.copies)
+            let removed = copies.union(descendantIDs(of: copies))
             document?.layers.removeAll { removed.contains($0.id) }
             collapsedGroupIDs.subtract(removed)
             selectLayers(duplicate.source, primary: duplicate.primary)
@@ -664,6 +679,7 @@ final class EditorSession {
         if let corners = transformEdit?.corners { previewCorners(corners.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }) }
         if !alreadyEditing { commitTransform() }
     }
+    var showFamilyCanvasSetup = false
     var showsNewDocument = false { didSet { resumeFileRequests() } }
     var showsImporter = false { didSet { resumeFileRequests() } }
     var isImporting = false { didSet { resumeFileRequests() } }
@@ -722,7 +738,11 @@ final class EditorSession {
         guard viewsMaskAlone, isMaskSelected, let layer = activeLayer, layer.mask != nil else { return nil }
         return layer
     }
-    var selectedLayerIDs: Set<UUID> = []
+    private(set) var arrangeSelectionRevision = UUID()
+    @ObservationIgnored var arrangeEligibilityCache: ArrangeEligibilityCache?
+    var selectedLayerIDs: Set<UUID> = [] { didSet {
+        if selectedLayerIDs != oldValue { arrangeSelectionRevision = UUID() }
+    } }
     var activeLayerID: UUID? {
         didSet {
             if activeLayerID != oldValue { isMaskSelected = false }
@@ -927,20 +947,32 @@ final class EditorSession {
     private struct ImportRequest {
         let files: [(url: URL, scoped: Bool)]
         let point: CGPoint?
+        let destination: UUID
         let completion: CheckedContinuation<Void, Never>
     }
     private var pendingImports: [ImportRequest] = []
+    @ObservationIgnored private var importDestination = UUID()
+
+    func invalidateImportDestination() {
+        importDestination = UUID()
+        cancelImport()
+    }
 
     func importImages(_ urls: [URL], at point: CGPoint? = nil) async {
         guard !urls.isEmpty, !importCancelRequested else { return }
+        let destination = importDestination
         if brushStroke != nil { await finishBrush() }
         cancelCrop()
         commitTransform()
         // Hold sandbox grants while requests wait behind an in-progress decode.
         let files = urls.map { (url: $0, scoped: $0.startAccessingSecurityScopedResource()) }
         await waitForProjectAccess()
+        guard !Task.isCancelled, !importCancelRequested, destination == importDestination else {
+            for (url, scoped) in files where scoped { url.stopAccessingSecurityScopedResource() }
+            return
+        }
         await withCheckedContinuation { completion in
-            pendingImports.append(ImportRequest(files: files, point: point, completion: completion))
+            pendingImports.append(ImportRequest(files: files, point: point, destination: destination, completion: completion))
             if !isImporting {
                 isImporting = true
                 importTask = Task { await drainImports() }
@@ -963,17 +995,18 @@ final class EditorSession {
               for (url, scoped) in request.files where scoped { url.stopAccessingSecurityScopedResource() }
               request.completion.resume()
           }
-          if Task.isCancelled { continue }
+          if Task.isCancelled || request.destination != importDestination { continue }
           let psdOnly = request.files.allSatisfy { PSDReader.matches($0.0) }
           beginEdit(psdOnly ? "Import Photoshop File" : "Import Images")
           // No document: the first successful image determines the canvas, regardless of drop point.
           let point = document == nil ? nil : request.point
           for (url, _) in request.files {
-            if Task.isCancelled { break }
+            if Task.isCancelled || request.destination != importDestination { break }
             let sourceDocumentID = document?.id, sourceRevision = history.currentRevision
             func checkTarget() throws {
                 try Task.checkCancellation()
-                guard document?.id == sourceDocumentID, history.currentRevision == sourceRevision else { throw EditRefusal.stale }
+                guard request.destination == importDestination, document?.id == sourceDocumentID,
+                      history.currentRevision == sourceRevision else { throw CancellationError() }
             }
             do {
                 guard url.isFileURL else { throw ImageImportError.unsupported }
@@ -1046,7 +1079,7 @@ final class EditorSession {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
           }
-          endEdit()
+          if request.destination == importDestination { endEdit() }
         }
         importTask = nil; importCancelRequested = false
         isImporting = false
@@ -1164,6 +1197,7 @@ final class EditorSession {
         guard !isProjectBusy, !isImporting, (1...DocumentLimits.maxSide).contains(width), (1...DocumentLimits.maxSide).contains(height) else { return }
         guard background == nil || width * height <= DocumentLimits.maxSurfacePixels else { return }
         commitTransform()
+        invalidateImportDestination()
         beginEdit("New Canvas")
         defer { endEdit() }
         var document = CanvasDocument(width: width, height: height, resolution: (1...9600).contains(resolution) ? resolution : 72)

@@ -331,7 +331,7 @@ final class ProjectController {
         guard begin() else { return }
         let proceed = await confirmReplacement()
         session.isProjectBusy = false
-        if proceed { session.clearProject(); stopWatchingProject() }
+        if proceed { session.clearProject(); session.showFamilyCanvasSetup = true; stopWatchingProject() }
     }
 
     func close(_ window: NSWindow) async {
@@ -359,8 +359,11 @@ final class ProjectController {
         await finishWriting()
         guard session.isModified, session.document != nil else { return true }
         let alert = NSAlert()
-        alert.messageText = L10n.format("Save changes to %@?", session.projectURL?.lastPathComponent ?? L10n.text("Untitled"))
-        alert.informativeText = L10n.text("Your changes will be lost if you don’t save them.")
+        alert.messageText = L10n.text("Project has unsaved changes")
+        alert.informativeText = [
+            L10n.format("Save changes to “%@” before closing?", session.projectURL?.lastPathComponent ?? L10n.text("Untitled")),
+            L10n.text("Your changes will be lost if you don’t save them.")
+        ].joined(separator: "\n\n")
         alert.addButton(withTitle: L10n.text("Save"))
         alert.addButton(withTitle: L10n.text("Cancel"))
         alert.addButton(withTitle: L10n.text("Don’t Save"))

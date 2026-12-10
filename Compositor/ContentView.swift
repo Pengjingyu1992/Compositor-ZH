@@ -8,6 +8,8 @@ struct ContentView: View {
     @Bindable var session: EditorSession
     var applicationDelegate: CompositorApplicationDelegate? = nil
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
+    private var isStart: Bool { session.document == nil }
     @State private var canvasFrame: CGRect = .zero
     @State private var levelsPanel = FloatingPanelController(name: "levelsPanel")
     @State private var adjustmentPanel = FloatingPanelController(name: "adjustmentPanel")
@@ -25,11 +27,12 @@ struct ContentView: View {
     @State private var windowWidth: CGFloat = 1180
     @State private var navigationControlsWidth: CGFloat = 96
     @State private var actionControlsWidth: CGFloat = 272
-    private var actionToolbarWidth: CGFloat { inspectorInline ? layersPanelWidth - 8 : 272 }
-    private var actionToolbarSpacing: CGFloat { applicationDelegate?.mcp.enabled == true ? 6 : 10 }
+    // Use the layer column as the leading grid line; the toolbar retains the native trailing margin.
+    private var actionToolbarWidth: CGFloat { inspectorInline ? layersPanelWidth - 8 : 300 }
+    private static let actionGlyphSize: CGFloat = 12
     private var availableTabWidth: CGFloat {
         // Native window buttons, toolbar margins, and gaps between the three groups.
-        max(140, windowWidth - navigationControlsWidth - actionControlsWidth - 124)
+        max(140, windowWidth - navigationControlsWidth - actionControlsWidth - 166)
     }
     /// A layer dragged from this canvas's own tab has nowhere to go, so the canvas doesn't light up for it.
     private var acceptsDrop: Bool {
@@ -160,7 +163,25 @@ struct ContentView: View {
 
     // Split again for 1.1: the chain outgrew the type checker once more.
     @ViewBuilder private var editorChrome: some View {
-        editorStack
+        Group {
+            if isStart {
+                if session.showFamilyCanvasSetup {
+                    canvasSetup(onBack: { session.showFamilyCanvasSetup = false })
+                } else {
+                    FamilyStartPage(title: "叠绘", detail: "图像编辑与图层合成", icon: "CompositorPastel",
+                        primary: "新建画布", secondary: "打开项目", recents: RecentProjects.shared.urls,
+                        extraTitle: "导入图像…", primaryAction: { session.showFamilyCanvasSetup = true },
+                        secondaryAction: { Task { await applicationDelegate?.projects.open() } },
+                        openRecent: { url in Task { await applicationDelegate?.projects.open(url) } },
+                        extraAction: { session.showsImporter = true },
+                        removeRecent: RecentProjects.shared.remove)
+                }
+            } else {
+                editorStack
+            }
+        }
+        .modifier(WidthReader(width: $windowWidth))
+        .onChange(of: session.document == nil) { _, empty in if !empty { session.showFamilyCanvasSetup = false } }
         .background(EditorTheme.workspaceBackground, ignoresSafeAreaEdges: [])
         .background {
             if let applicationDelegate, applicationDelegate.projects.workspace == nil {
@@ -194,22 +215,97 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
+        .task {
+            while !Task.isCancelled {
+                RecentProjects.shared.refresh()
+                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+            }
+        }
         .onAppear { layersPanelWidth = min(320, max(260, layersPanelWidth)); applicationDelegate?.showEditor = { openWindow(id: "editor") } }
         .preferredColorScheme(InterfaceAppearance(rawValue: appearance)?.scheme)
         // Canvas Only (F): the canvas runs up under where the title bar was, so no gray strip is left across the top.
         // The toolbar itself is hidden and shown by the window (see `toggleCanvasOnly`), which lays its buttons out
         // again properly; hidden here instead, it came back with the tabs over the window buttons.
         .ignoresSafeArea(.container, edges: session.canvasOnly ? .top : [])
-        .navigationTitle(session.projectURL?.deletingPathExtension().lastPathComponent ?? L10n.text("Untitled"))
-        .toolbar { navigationToolbar; actionToolbar }
+        .navigationTitle(isStart ? "" : (session.projectURL?.deletingPathExtension().lastPathComponent ?? L10n.text("Untitled")))
+        .toolbar {
+            if isStart {
+                ToolbarSpacer(.flexible, placement: .navigation)
+                ToolbarItem(placement: .primaryAction) { startAppearance }
+            } else {
+                navigationToolbar
+                actionToolbar
+            }
+        }
         .toolbarBackground(EditorTheme.optionsBackground, for: .windowToolbar)
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        .toolbarBackgroundVisibility(isStart ? .hidden : .visible, for: .windowToolbar)
+    }
+
+    private var startAppearance: some View { appearanceMenu() }
+
+    private func appearanceMenu(inActionToolbar: Bool = false) -> some View {
+        let current = InterfaceAppearance(rawValue: appearance) ?? .system
+        let dark = (current.scheme ?? colorScheme) == .dark
+        let mode = current == .light ? "浅色" : current == .dark ? "深色" : "跟随系统"
+        return Menu {
+            Picker("界面外观", selection: $appearance) {
+                Text("浅色").tag(InterfaceAppearance.light.rawValue)
+                Text("深色").tag(InterfaceAppearance.dark.rawValue)
+                Text("跟随系统").tag(InterfaceAppearance.system.rawValue)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label {
+                Text("界面外观")
+            } icon: {
+                if inActionToolbar {
+                    Image(nsImage: dark ? Self.darkAppearanceGlyph : Self.lightAppearanceGlyph)
+                        .resizable().scaledToFit()
+                        .frame(width: Self.actionGlyphSize, height: Self.actionGlyphSize)
+                } else {
+                    Image(nsImage: dark ? Self.darkAppearanceGlyph : Self.lightAppearanceGlyph)
+                }
+            }
+            .labelStyle(.iconOnly)
+        }
+        .menuIndicator(.hidden)
+        .accessibilityLabel("界面外观")
+        .help("界面外观")
+        .accessibilityValue(Text(mode))
+        .id(dark)
+        .onChange(of: appearance) { _, mode in ApplicationAppearance.apply(mode) }
+    }
+
+    // The title-bar Menu forwards a real image to AppKit. Fixed contrasting
+    // colors avoid stale template tint after switching the window's appearance.
+    private static let darkAppearanceGlyph = makeAppearanceGlyph(white: 0.96)
+    private static let lightAppearanceGlyph = makeAppearanceGlyph(white: 0.13)
+
+    private static func makeAppearanceGlyph(white: CGFloat) -> NSImage {
+        let foreground = NSColor(srgbRed: white, green: white, blue: white, alpha: 1)
+        let size = NSSize(width: 12, height: 12)
+        let image = NSImage(size: size, flipped: false) { rect in
+            let bounds = rect.insetBy(dx: 0.5, dy: 0.5)
+            let circle = NSBezierPath(ovalIn: bounds)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY, width: rect.width / 2, height: rect.height)).addClip()
+            foreground.setFill()
+            circle.fill()
+            NSGraphicsContext.restoreGraphicsState()
+            foreground.setStroke()
+            circle.lineWidth = 1
+            circle.stroke()
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = L10n.text("界面外观")
+        return image
     }
 
     @ToolbarContentBuilder private var navigationToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             HStack(spacing: 6) {
-                Button { requestNewCanvas() } label: { Label("New canvas", systemImage: "plus") }
+                Button { if isStart { session.showFamilyCanvasSetup = true } else { requestNewCanvas() } } label: { Label("New canvas", systemImage: "plus") }
                     .help(L10n.format("New canvas (%@)", ShortcutSettings.shared.keyLabel("n", 1, menu: true))).accessibilityIdentifier("newCanvasToolbar")
                     .disabled(session.isImporting || session.showsBusy || session.levels != nil)
                     .accessibilityLabel("New canvas")
@@ -235,46 +331,74 @@ struct ContentView: View {
 
     @ToolbarContentBuilder private var actionToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            HStack(spacing: actionToolbarSpacing) {
+            HStack(spacing: 0) {
                 Button { session.fit() } label: {
-                    Text("Fit").frame(minWidth: 30, maxWidth: .infinity, minHeight: 24)
+                    Text("Fit").modifier(EditorActionSlot())
                 }.help(L10n.format("Fit canvas in window (%@)", ShortcutSettings.shared.keyLabel("0", 1, menu: true)))
                     .accessibilityIdentifier("fitCanvas").accessibilityLabel("Fit").disabled(session.document == nil)
                 Button { session.zoom(to: 1) } label: {
                     Text(Double(session.viewport.zoom).formatted(.percent.precision(.fractionLength(0))))
-                        .monospacedDigit().frame(minWidth: 44, maxWidth: .infinity, minHeight: 24)
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).modifier(EditorActionSlot())
                 }.help(L10n.format("Actual pixels (%@)", ShortcutSettings.shared.keyLabel("1", 1, menu: true)))
                     .accessibilityIdentifier("actualPixels")
                     .accessibilityLabel(Double(session.viewport.zoom).formatted(.percent.precision(.fractionLength(0))))
                     .disabled(session.document == nil)
                 Button {
                     if windowWidth < 1060 { showsInspectorPopover.toggle() } else { showsInspector.toggle() }
-                } label: { Label("Inspector", systemImage: "sidebar.right").frame(minWidth: 24, maxWidth: .infinity, minHeight: 24) }
+                } label: { actionGlyph("sidebar.right") }
                     .help("Inspector").accessibilityLabel("Inspector").accessibilityIdentifier("inspectorToggle")
                     .popover(isPresented: $showsInspectorPopover) { LayersPanel(session: session, width: 280).frame(height: 440) }
-                MCPStatusView(service: applicationDelegate?.mcp)
-                Button { Task { await applicationDelegate?.projects.exportAs() } } label: { Label("Export", systemImage: "square.and.arrow.up").frame(minWidth: 24, maxWidth: .infinity, minHeight: 24) }
+                if let service = applicationDelegate?.mcp, service.enabled {
+                    MCPStatusView(service: service, glyphSize: Self.actionGlyphSize)
+                        .modifier(EditorActionSlot())
+                }
+                Button { Task { await applicationDelegate?.projects.exportAs() } } label: { actionGlyph("square.and.arrow.up") }
                     .disabled(session.document == nil || !session.canStartProjectOperation).help("Export").accessibilityLabel("Export")
                 Button { session.zoomKeyboard(by: 1) } label: {
-                    Label("Zoom In", systemImage: "plus.magnifyingglass").frame(minWidth: 24, maxWidth: .infinity, minHeight: 24)
+                    actionGlyph("plus.magnifyingglass")
                 }.accessibilityLabel(L10n.text("Zoom In"))
                     .help(L10n.format("Zoom in (%@)", ShortcutSettings.shared.keyLabel("=", 1, menu: true))).disabled(session.document == nil)
                 Button { session.zoomKeyboard(by: -1) } label: {
-                    Label("Zoom Out", systemImage: "minus.magnifyingglass").frame(minWidth: 24, maxWidth: .infinity, minHeight: 24)
+                    actionGlyph("minus.magnifyingglass")
                 }.accessibilityLabel(L10n.text("Zoom Out"))
                     .help(L10n.format("Zoom out (%@)", ShortcutSettings.shared.keyLabel("-", 1, menu: true))).disabled(session.document == nil)
+                appearanceMenu(inActionToolbar: true).modifier(EditorActionSlot())
             }
+            .font(.system(size: 11, weight: .semibold))
             .labelStyle(.iconOnly).controlSize(.small).buttonStyle(.plain)
             .padding(.horizontal, 6).frame(width: actionToolbarWidth, height: 28)
             .glassEffect(.regular, in: Capsule())
+            .padding(.trailing, inspectorInline ? 5 : 0)
             .accessibilityElement(children: .contain)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionControlsWidth = $0 }
         }
         .sharedBackgroundVisibility(.hidden)
     }
 
+
+    private func actionGlyph(_ name: String) -> some View {
+        Image(systemName: name)
+            .resizable().scaledToFit().fontWeight(.medium)
+            .frame(width: Self.actionGlyphSize, height: Self.actionGlyphSize)
+            .modifier(EditorActionSlot())
+    }
+
+    /// Equal-width hit areas with a shared vertical center, even when the inspector is resized.
+    private struct EditorActionSlot: ViewModifier {
+        func body(content: Content) -> some View {
+            content.frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: 26)
+                .contentShape(Rectangle())
+        }
+    }
+
     private var editorPanels: some View {
         editorChrome
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let tabs = applicationDelegate?.workspace.tabs {
+                BackgroundBatchExportBar(tabs: tabs)
+            }
+        }
         .sheet(isPresented: $session.showsAutomation) { AutomationSheet(session: session) }
         .sheet(isPresented: Binding(get: { session.filterStackEdit != nil }, set: { if !$0 { session.cancelFilterStack() } }), onDismiss: { session.openQueuedLiquify() }) {
             if let edit = session.filterStackEdit { FilterStackSheet(session: session, edit: edit) }
@@ -419,10 +543,13 @@ struct ContentView: View {
                 .accessibilityIdentifier("tool-" + String(describing: tool))
                 .accessibilityAddTraits(session.tool == tool ? .isSelected : [])
     }
-    private var welcome: some View {
+    private var welcome: some View { canvasSetup() }
+
+    private func canvasSetup(onBack: (() -> Void)? = nil) -> some View {
         NewCanvasSheet(session: session,
             onCreate: { session.createNewProject(width: $0, height: $1, resolution: $2, background: $3) },
-            onOpen: { Task { await applicationDelegate?.projects.open() } })
+            onOpen: { Task { await applicationDelegate?.projects.open() } },
+            onBack: onBack)
     }
     private var statusBar: some View {
         HStack(spacing: 16) {

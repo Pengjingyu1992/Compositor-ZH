@@ -149,7 +149,7 @@ import QuartzCore
     /// The levels of `image` held as textures, for checking what the cache keeps.
     func cachedLevels(of image: CGImage) -> [Int] {
         (0...DownsampleCache.maxLevel).filter {
-            cache.value(for: RenderCache.Key(.texture, Key(id: ObjectIdentifier(image), level: $0)), as: Entry.self) != nil
+            cache.value(for: RenderCache.Key(.texture, Key(id: ObjectIdentifier(image), level: $0)), as: Entry.self)?.source.object === image
         }
     }
 
@@ -299,7 +299,7 @@ import QuartzCore
         frame += 1
         cache.remove(kind: .texture) { value in
             guard let entry = value as? Entry else { return false }
-            return entry.used < frame - entry.keep
+            return entry.source.object == nil || entry.used < frame - entry.keep
         }
         cache.remove(kind: .stroke) { value in
             guard let entry = value as? StrokeEntry else { return false }

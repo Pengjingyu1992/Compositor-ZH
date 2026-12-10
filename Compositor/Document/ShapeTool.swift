@@ -161,18 +161,30 @@ extension EditorSession {
     /// A shape layer scaled to a new size draws its shape again at that size, so a rounded corner keeps its radius
     /// instead of stretching. Part of the edit that changed the size.
     func redrawShape(at index: Int) {
-        guard let layer = document?.layers[index], let shape = layer.liveShape, let asset = layer.asset else { return }
+        guard let original = document?.layers[index], original.liveShape != nil else { return }
+        var layer = original
+        guard Self.redrawShape(in: &layer) else { return }
+        document?.layers[index] = layer
+    }
+
+    @discardableResult
+    static func redrawShape(in layer: inout ImageLayer) -> Bool {
+        guard let shape = layer.liveShape, let asset = layer.asset else { return false }
         let width = max(1, Int(layer.transform.size.width.rounded())), height = max(1, Int(layer.transform.size.height.rounded()))
         guard width != asset.image.width || height != asset.image.height, width * height <= Self.maxShapePixels,
               let image = try? Self.shapeImage(shape.style.kind, size: CGSize(width: width, height: height),
                                                color: shape.style.color, cornerRadius: shape.style.cornerRadius,
                                                lineWidth: shape.style.lineWidth ?? 0,
                                                start: shape.style.start, end: shape.style.end, vector: shape.style.vector),
-              let thumbnail = try? PixelInvert.thumbnail(of: image) else { return }
+              let thumbnail = try? PixelInvert.thumbnail(of: image) else { return false }
         // A mask that follows the layer's pixel grid stays exactly where it is while that grid changes size.
-        if let mask = layer.mask, mask.placement == nil { document?.layers[index].mask?.placement = layer.maskTransform }
-        document?.layers[index].asset = ImportedImage(image: image, thumbnail: thumbnail, name: asset.name)
-        document?.layers[index].shape = LayerShape(style: shape.style, image: image)
+        if let mask = layer.mask, mask.placement == nil {
+            let placement = layer.maskTransform
+            layer.mask?.placement = placement
+        }
+        layer.asset = ImportedImage(image: image, thumbnail: thumbnail, name: asset.name)
+        layer.shape = LayerShape(style: shape.style, image: image)
+        return true
     }
 
     /// While a rounded rectangle is being scaled, the shape drawn at the size it's being dragged to, so its corners

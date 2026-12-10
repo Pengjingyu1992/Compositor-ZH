@@ -52,11 +52,13 @@ extension EditorSession {
     }
 
     func allowsSelectedLayerEdits(_ capability: LayerEditCapability, descendants: Bool = false) -> Bool {
-        guard let document, !selectedLayerIDs.isEmpty else { return false }
         var ids = selectedLayerIDs
-        if descendants {
-            for id in selectedLayerIDs { ids.formUnion(descendantIDs(of: id)) }
-        }
+        if descendants { ids.formUnion(descendantIDs(of: ids)) }
+        return allowsLayerEdits(ids, capability)
+    }
+
+    func allowsLayerEdits(_ ids: Set<UUID>, _ capability: LayerEditCapability) -> Bool {
+        guard let document, !ids.isEmpty else { return false }
         let targets = document.layers.filter { ids.contains($0.id) }
         guard targets.count == ids.count else { return false }
         if capability == .structure, document.animation?.frames.contains(where: { ids.contains($0.groupID) }) == true { return false }

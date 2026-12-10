@@ -230,7 +230,7 @@ extension EditorSession {
         let mapping = Dictionary(uniqueKeysWithValues: originals.map { ($0.id, UUID()) })
         let copies = originals.map { original in
             ImageLayer(id: mapping[original.id]!, asset: original.asset,
-                name: original.name + (original.id == layer.id ? " copy" : ""), isVisible: original.isVisible,
+                name: original.id == layer.id ? L10n.format("%@ copy", original.name) : original.name, isVisible: original.isVisible,
                 transform: original.transform, parentID: original.parentID.map { mapping[$0] ?? $0 },
                 isGroup: original.isGroup, opacity: original.opacity, blendMode: original.blendMode,
                 mask: original.mask, maskSourceID: original.maskSourceID.map { mapping[$0] ?? $0 },

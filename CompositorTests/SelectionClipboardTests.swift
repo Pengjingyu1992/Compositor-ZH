@@ -85,7 +85,7 @@ struct SelectionClipboardTests {
                 "size \(String(describing: session.activeLayer?.size))")
         session.selectLayer(source.id)
         session.layerViaCopy()
-        #expect(session.history.undoName == "Duplicate Layer" && session.activeLayer?.name == "\(source.name) copy")
+        #expect(session.history.undoName == "Duplicate Layer" && session.activeLayer?.name == L10n.format("%@ copy", source.name))
         #expect(session.activeLayer?.asset?.image === source.asset?.image)
     }
 

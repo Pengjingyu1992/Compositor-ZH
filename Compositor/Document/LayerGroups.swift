@@ -254,11 +254,22 @@ extension EditorSession {
     var layerRows: [LayerHierarchy.Entry] {
         LayerHierarchy.entries(document?.layers.map(\.hierarchyRecord) ?? [], topFirst: true, collapsed: collapsedGroupIDs)
     }
-    func descendantIDs(of id: UUID) -> Set<UUID> {
-        let children = Dictionary(grouping: document?.layers ?? [], by: \.parentID)
-        var result = Set<UUID>(), pending = [id]
+    func descendantIDs(of id: UUID) -> Set<UUID> { descendantIDs(of: [id]) }
+
+    /// Walk a multi-selection once. A selected child of another selected folder is still a
+    /// descendant and must not be treated as a second root by the drag or transform.
+    func descendantIDs(of ids: Set<UUID>) -> Set<UUID> {
+        guard !ids.isEmpty, let layers = document?.layers else { return [] }
+        var children: [UUID: [UUID]] = [:]
+        for layer in layers {
+            if let parent = layer.parentID { children[parent, default: []].append(layer.id) }
+        }
+        var result = Set<UUID>(), visited = ids, pending = Array(ids)
         while let parent = pending.popLast() {
-            for child in children[parent] ?? [] where result.insert(child.id).inserted { pending.append(child.id) }
+            for child in children[parent] ?? [] {
+                result.insert(child)
+                if visited.insert(child).inserted { pending.append(child) }
+            }
         }
         return result
     }
@@ -294,6 +305,52 @@ extension EditorSession {
         // Frame roots stay in the timeline, but their unlocked contents can be rearranged.
         return effectiveLocks(for: parent).isEmpty && parent != id && !descendantIDs(of: id).contains(parent)
             && document?.layers.first(where: { $0.id == parent })?.isGroup == true
+    }
+    /// Drag validation happens for every hovered row. Check the whole selection and the
+    /// destination chain once instead of rebuilding the hierarchy for every dragged layer.
+    func canPlaceLayers(_ ids: Set<UUID>, in parent: UUID?) -> Bool {
+        guard canEditLayers, let document, allowsLayerEdits(ids, .structure) else { return false }
+        guard let parent else { return true }
+        guard effectiveLocks(for: parent).isEmpty else { return false }
+        let byID = Dictionary(uniqueKeysWithValues: document.layers.map { ($0.id, $0) })
+        guard byID[parent]?.isGroup == true else { return false }
+        var next: UUID? = parent, visited: Set<UUID> = []
+        while let id = next {
+            guard visited.insert(id).inserted, !ids.contains(id) else { return false }
+            next = byID[id]?.parentID
+        }
+        return true
+    }
+    /// Moves an ordinary multi-selection as one splice. Clipping chains keep the existing
+    /// per-layer behavior because each inserted layer can join or break a particular chain.
+    /// The incoming list is in top-to-bottom panel order.
+    func placeUnclippedLayers(_ ids: [UUID], in parent: UUID?, above target: UUID?, atBottom: Bool) -> Bool? {
+        guard ids.count > 1, let document, !document.layers.contains(where: { $0.maskSourceID != nil }) else { return nil }
+        let selected = Set(ids)
+        guard target.map(selected.contains) != true, selected.count == ids.count else { return nil }
+        guard canPlaceLayers(selected, in: parent) else { return false }
+        let moving = Dictionary(uniqueKeysWithValues: document.layers.lazy.filter { selected.contains($0.id) }.map { ($0.id, $0) })
+        var block: [ImageLayer] = []
+        block.reserveCapacity(ids.count)
+        for id in ids.reversed() {
+            guard var layer = moving[id] else { return false }
+            layer.parentID = parent
+            block.append(layer)
+        }
+        var layers = document.layers.filter { !selected.contains($0.id) }
+        var insertion = atBottom ? 0 : layers.count
+        if let target {
+            guard let index = layers.firstIndex(where: { $0.id == target && $0.parentID == parent }) else { return false }
+            insertion = index + 1
+        }
+        layers.insert(contentsOf: block, at: insertion)
+        guard (try? LayerHierarchy.validate(layers.map(\.hierarchyRecord))) != nil else { return false }
+        beginEdit("Move Layers")
+        self.document?.layers = layers
+        selectLayers(selected, primary: ids.first)
+        if let parent { collapsedGroupIDs.remove(parent) }
+        endEdit()
+        return true
     }
     @discardableResult
     func placeLayer(_ id: UUID, in parent: UUID?, above target: UUID? = nil, atBottom: Bool = false) -> Bool {

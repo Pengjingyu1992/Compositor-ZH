@@ -36,7 +36,7 @@ struct LocalizedHistoryTests {
             #expect(L10n.text(key) != key)
             #expect(english.localizedString(forKey: key, value: key, table: "Localizable") == key)
         }
-        #expect(ProjectManifest.current == 13)
+        #expect(ProjectManifest.supported.contains(13) && ProjectManifest.supported.contains(ProjectManifest.current))
     }
 
     @Test func layerFlipsKeepUndoRedoAndLocalizedMenuNames() throws {

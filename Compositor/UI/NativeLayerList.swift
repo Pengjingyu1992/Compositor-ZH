@@ -48,7 +48,13 @@ struct NativeLayerList: NSViewRepresentable {
         static let maskType = NSPasteboard.PasteboardType("com.compositor.layer-mask")
         let session: EditorSession
         private var rows: [ImageLayer] = []
-        private var rowDetails: [UUID: LayerHierarchy.Entry] = [:]
+        private struct RowDetails: Equatable {
+            let depth: Int
+            let visible: Bool
+        }
+        private var rowDetails: [RowDetails] = []
+        private var rowIndex: [UUID: Int] = [:]
+        private var documentToken: UUID?
         private var oldCollapsed: Set<UUID> = []
         private var previousLocks: [UUID: LayerLocks] = [:]
         private var editingEnabled = false
@@ -59,28 +65,34 @@ struct NativeLayerList: NSViewRepresentable {
         func update(_ table: NSTableView) {
             let selectionChanged = activeLayerID != session.activeLayerID
             activeLayerID = session.activeLayerID
-            let entries = session.layerRows
-            let byID = Dictionary(uniqueKeysWithValues: (session.document?.layers ?? []).map { ($0.id, $0) })
-            let next = entries.compactMap { byID[$0.layer.id] }
-            let previousDetails = rowDetails
-            rowDetails = Dictionary(uniqueKeysWithValues: entries.map { ($0.layer.id, $0) })
-            let expansionChanged = oldCollapsed != session.collapsedGroupIDs
-            oldCollapsed = session.collapsedGroupIDs
-            let locksChanged = previousLocks != session.layerLocks
-            previousLocks = session.layerLocks
+            let token = session.automationChangeToken
+            let collapsed = session.collapsedGroupIDs
+            let expansionChanged = oldCollapsed != collapsed
+            let structureChanged = documentToken != token || expansionChanged
+            let old = rows, previousDetails = rowDetails
+            var orderChanged = false
+            if structureChanged {
+                (rows, rowDetails) = Self.panelRows(session.document?.layers ?? [], collapsed: collapsed)
+                orderChanged = old.count != rows.count || zip(old, rows).contains { $0.id != $1.id }
+                if orderChanged { rowIndex = Dictionary(uniqueKeysWithValues: rows.indices.map { (rows[$0].id, $0) }) }
+                oldCollapsed = collapsed
+                documentToken = token
+            }
+            let next = rows
+            let locks = session.layerLocks
+            let locksChanged = previousLocks != locks
+            previousLocks = locks
             let enabled = session.canEditLayers
             synchronizing = true
             defer { synchronizing = false }
-            let old = rows
-            rows = next
             let editableChanged = editingEnabled != enabled
             editingEnabled = enabled
-            if old.map(\.id) != next.map(\.id) {
+            if orderChanged {
                 table.reloadData()
-            } else {
+            } else if structureChanged || locksChanged || editableChanged {
                 // Selection never reloads cells or recreates thumbnails.
                 let changed = IndexSet(next.indices.filter {
-                    locksChanged || editableChanged || expansionChanged || (old[$0].name != next[$0].name || old[$0].isVisible != next[$0].isVisible || old[$0].size != next[$0].size || old[$0].parentID != next[$0].parentID || old[$0].isGroup != next[$0].isGroup || old[$0].asset?.image !== next[$0].asset?.image || (old[$0].liveText != nil) != (next[$0].liveText != nil) || old[$0].effects != next[$0].effects || old[$0].mask != next[$0].mask || old[$0].maskSourceID != next[$0].maskSourceID) || previousDetails[next[$0].id]?.depth != rowDetails[next[$0].id]?.depth || previousDetails[next[$0].id]?.visible != rowDetails[next[$0].id]?.visible
+                    locksChanged || editableChanged || expansionChanged || (old[$0].name != next[$0].name || old[$0].isVisible != next[$0].isVisible || old[$0].size != next[$0].size || old[$0].parentID != next[$0].parentID || old[$0].isGroup != next[$0].isGroup || old[$0].asset?.image !== next[$0].asset?.image || (old[$0].liveText != nil) != (next[$0].liveText != nil) || old[$0].effects != next[$0].effects || old[$0].mask != next[$0].mask || old[$0].maskSourceID != next[$0].maskSourceID) || previousDetails[$0] != rowDetails[$0]
                 })
                 let resized = IndexSet(next.indices.filter { (old[$0].effects?.kinds.count ?? 0) != (next[$0].effects?.kinds.count ?? 0) })
                 // Adding or removing an effect only changes how tall a row is. Left to AppKit that is animated, and
@@ -91,10 +103,10 @@ struct NativeLayerList: NSViewRepresentable {
                 if !changed.isEmpty { table.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integer: 0)) }
                 NSAnimationContext.endGrouping()
             }
-            let indices = IndexSet(next.indices.filter { session.selectedEffect == nil && session.selectedLayerIDs.contains(next[$0].id) })
+            let indices = session.selectedEffect == nil ? IndexSet(session.selectedLayerIDs.compactMap { rowIndex[$0] }) : IndexSet()
             if table.selectedRowIndexes != indices { table.selectRowIndexes(indices, byExtendingSelection: false) }
             // Reveal a newly selected layer, without undoing a manual scroll on later display updates.
-            if selectionChanged, let id = activeLayerID, let row = next.firstIndex(where: { $0.id == id }) {
+            if selectionChanged, let id = activeLayerID, let row = rowIndex[id] {
                 table.scrollRowToVisible(row)
             }
             // Border-only updates: selecting a target never rebuilds thumbnails or canvas pixels.
@@ -105,12 +117,35 @@ struct NativeLayerList: NSViewRepresentable {
                 }
             }
             // A rename — double-click, the row's menu, or the Layer menu — is typed in the row itself.
-            if let id = session.renamingLayerID, let row = next.firstIndex(where: { $0.id == id }) {
+            if let id = session.renamingLayerID, let row = rowIndex[id] {
                 table.scrollRowToVisible(row)
                 DispatchQueue.main.async {
                     (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? LayerCell)?.beginRenaming()
                 }
             }
+        }
+
+        // The panel needs only order, folder depth, and the eye state. Don't allocate a
+        // save-format record or look it up by UUID again for every row on a visual edit.
+        private static func panelRows(_ layers: [ImageLayer], collapsed: Set<UUID>) -> ([ImageLayer], [RowDetails]) {
+            guard layers.contains(where: { $0.parentID != nil }) else {
+                let rows = Array(layers.reversed())
+                return (rows, rows.map { RowDetails(depth: 0, visible: $0.isVisible) })
+            }
+            var children: [UUID?: [Int]] = [:]
+            for i in layers.indices { children[layers[i].parentID, default: []].append(i) }
+            var rows: [ImageLayer] = [], details: [RowDetails] = []
+            rows.reserveCapacity(layers.count); details.reserveCapacity(layers.count)
+            func visit(_ parent: UUID?, depth: Int, visible: Bool) {
+                guard depth <= 64, let childrenAtDepth = children[parent] else { return }
+                for i in childrenAtDepth.reversed() {
+                    let layer = layers[i], shown = visible && layer.isVisible
+                    rows.append(layer); details.append(RowDetails(depth: depth, visible: shown))
+                    if layer.isGroup, !collapsed.contains(layer.id) { visit(layer.id, depth: depth + 1, visible: shown) }
+                }
+            }
+            visit(nil, depth: 0, visible: true)
+            return (rows, details)
         }
 
         func layer(for row: Int) -> ImageLayer? {
@@ -345,7 +380,7 @@ struct NativeLayerList: NSViewRepresentable {
             let identifier = NSUserInterfaceItemIdentifier("layerCell")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? LayerCell ?? LayerCell()
             cell.identifier = identifier
-            cell.configure(rows[row], enabled: editingEnabled, session: session, depth: rowDetails[rows[row].id]?.depth ?? 0, visible: rowDetails[rows[row].id]?.visible ?? true)
+            cell.configure(rows[row], enabled: editingEnabled, session: session, depth: rowDetails[row].depth, visible: rowDetails[row].visible)
             return cell
         }
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -412,7 +447,7 @@ struct NativeLayerList: NSViewRepresentable {
             let copying = info.draggingSourceOperationMask == .copy
             let intoFolder = operation == .on && rows.indices.contains(row) && rows[row].isGroup
             let parent = intoFolder ? rows[row].id : (rows.indices.contains(row) ? rows[row].parentID : nil)
-            guard ids.allSatisfy({ session.canPlaceLayer($0, in: parent) }) else { return [] }
+            guard session.canPlaceLayers(Set(ids), in: parent) else { return [] }
             tableView.setDropRow(row, dropOperation: intoFolder ? .on : .above)
             return copying ? .copy : .move
         }
@@ -458,6 +493,9 @@ struct NativeLayerList: NSViewRepresentable {
                 let target = current[row].layer
                 parent = target.parentID; above = target.id; atBottom = false
             }
+            if !copying, let placed = session.placeUnclippedLayers(ids, in: parent, above: above, atBottom: atBottom) {
+                return placed
+            }
             // Dropped above a layer (or at the very bottom) the last one placed ends up nearest it, so they go in
             // from the top down; dropped into a folder each lands on top, so they go in from the bottom up.
             let order = intoFolder ? Array(ids.reversed()) : ids
@@ -484,7 +522,7 @@ struct NativeLayerList: NSViewRepresentable {
                 $0.string(forType: Self.layerType).flatMap(UUID.init(uuidString:))
             }
             let dragged = Set(dropped)
-            let carried = dragged.reduce(into: Set<UUID>()) { $0.formUnion(session.descendantIDs(of: $1)) }
+            let carried = session.descendantIDs(of: dragged)
             return session.layerRows.map(\.layer.id).filter { dragged.contains($0) && !carried.contains($0) }
         }
     }

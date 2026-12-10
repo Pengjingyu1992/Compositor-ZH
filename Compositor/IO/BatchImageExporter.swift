@@ -120,42 +120,45 @@ struct BatchExportDraft: Identifiable {
 
 extension EditorSession {
     func openBatchExport() {
-        guard canEditLayers, let snapshot = projectSnapshot(), let owner = beginOwnedEdit() else { return }
+        guard !batchExportRunning, batchExportTask == nil, canEditLayers, let snapshot = projectSnapshot(), let owner = beginOwnedEdit() else { return }
         batchExportResult = nil
         batchExportCompleted = 0; batchExportTotal = 0
         batchExportDraft = BatchExportDraft(owner: owner, snapshot: snapshot, selected: selectedLayerIDs,
             name: projectURL?.deletingPathExtension().lastPathComponent ?? L10n.text("Untitled"))
     }
     func cancelBatchExport() {
-        guard let draft = batchExportDraft, !batchExportRunning else { return }
+        guard let draft = batchExportDraft else { return }
         batchExportDraft = nil; releaseEdit(draft.owner)
     }
     func startBatchExport(_ options: BatchExportOptions, folder: URL, draftID: UUID) {
-        guard batchExportDraft?.id == draftID, batchExportTask == nil, !batchExportRunning else { return }
-        batchExportTask = Task { [weak self] in
-            guard let self else { return }
-            await self.exportBatch(options, folder: folder)
-            self.batchExportTask = nil
+        guard let draft = batchExportDraft, draft.id == draftID, ownsEdit(draft.owner),
+              options.isValid, batchExportTask == nil, !batchExportRunning else { return }
+        let access = folder.startAccessingSecurityScopedResource()
+        batchExportRunning = true
+        batchExportResult = nil; batchExportError = nil; batchExportCompleted = 0; batchExportTotal = 0
+        // The sheet owns settings, not the job. Release the edit lock before switching tabs.
+        cancelBatchExport()
+        batchExportTask = Task { [self] in
+            defer {
+                if access { folder.stopAccessingSecurityScopedResource() }
+                batchExportRunning = false
+                batchExportTask = nil
+            }
+            do {
+                let output = try await BatchImageExporter.shared.export(draft.snapshot, selected: draft.selected,
+                    name: draft.name, options: options, folder: folder) { [weak self] completed, total in
+                        await self?.updateBatchExportProgress(completed: completed, total: total)
+                    }
+                batchExportResult = L10n.format("Exported to %@", output.path)
+            } catch is CancellationError { batchExportResult = L10n.text("Export cancelled. No output folder was created.") }
+            catch { batchExportError = error.localizedDescription }
         }
     }
+
     func stopBatchExport() { batchExportTask?.cancel() }
-    func exportBatch(_ options: BatchExportOptions, folder: URL) async {
-        guard let draft = batchExportDraft, ownsEdit(draft.owner), !batchExportRunning else { return }
-        batchExportRunning = true
-        batchExportResult = nil; batchExportCompleted = 0; batchExportTotal = 0
-        let access = folder.startAccessingSecurityScopedResource()
-        defer { batchExportRunning = false; if access { folder.stopAccessingSecurityScopedResource() } }
-        do {
-            let output = try await BatchImageExporter.shared.export(draft.snapshot, selected: draft.selected,
-                name: draft.name, options: options, folder: folder) { [weak self] completed, total in
-                    await self?.updateBatchExportProgress(draftID: draft.id, completed: completed, total: total)
-                }
-            batchExportResult = L10n.format("Exported to %@", output.path)
-        } catch is CancellationError { batchExportResult = L10n.text("Export cancelled. No output folder was created.") }
-        catch { brushError = error.localizedDescription }
-    }
-    private func updateBatchExportProgress(draftID: UUID, completed: Int, total: Int) {
-        guard batchExportDraft?.id == draftID else { return }
+    func finishBatchExport() async { await batchExportTask?.value }
+
+    private func updateBatchExportProgress(completed: Int, total: Int) {
         batchExportCompleted = completed; batchExportTotal = total
     }
 }

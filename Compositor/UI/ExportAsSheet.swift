@@ -114,6 +114,14 @@ struct ExportAsSheet: View {
                         .fixedSize().help("Scale the export: the document stays as it is")
                     }
                 }
+                if format == .png || format == .jpeg {
+                    GridRow {
+                        Text("Color Profile")
+                        Text(verbatim: L10n.text("Output: sRGB (original profile is not retained)"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if format == .jpeg {
                     GridRow {
                         Text("Quality")

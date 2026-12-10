@@ -86,7 +86,11 @@ final class ProjectWorkspace {
     func newCanvas() {
         guard canSwitch else { return }
         current.session.commitTransform()
-        _ = addTab(reuseEmpty: false)
+        if tabs.count == 1, current.session.document == nil {
+            current.session.showFamilyCanvasSetup = true
+        } else {
+            addTab(reuseEmpty: false).session.showFamilyCanvasSetup = true
+        }
     }
     @discardableResult
     func open(_ suppliedURL: URL? = nil) async -> Bool {
@@ -151,6 +155,7 @@ final class ProjectWorkspace {
         defer { isManaging = false }
         tab.controller.window = window
         guard await tab.controller.confirmQuit() else { return }
+        await tab.session.finishBatchExport()
         await tab.session.recovery?.finishNormally()
         removeTab(id)
     }
@@ -202,7 +207,10 @@ final class ProjectWorkspace {
             selectedID = tab.id; tab.controller.window = window
             guard await tab.controller.confirmQuit() else { return false }
         }
-        for tab in tabs { await tab.session.recovery?.finishNormally() }
+        for tab in tabs {
+            await tab.session.finishBatchExport()
+            await tab.session.recovery?.finishNormally()
+        }
         return true
     }
     func closeWindow(_ window: NSWindow) async {

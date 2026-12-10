@@ -6,43 +6,128 @@ struct TransformInspector: View {
         session.transformEdit?.draft ?? session.activeLayer.map { session.editedTransform(for: $0) }
             ?? LayerTransform(origin: .zero, size: CGSize(width: 1, height: 1))
     }
+    @State private var showsMore = false
+    private var canShowFields: Bool { session.canTransform || session.transformEdit != nil }
+
     var body: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    Text(L10n.text(session.transformTargetsMask ? "Transform Mask" : "Transform"))
-                        .font(.system(size: 11, weight: .semibold))
-                    selectionOptions
-                    positionFields
-                    sizeFields
-                    ratioLock
-                    scaleField
-                    field("°", value: value.rotation, range: -360...360) {
-                        $0.rotation = $1.truncatingRemainder(dividingBy: 360)
-                    }.frame(width: 68).disabled(numbersDisabled)
-                    Picker("Sampling", selection: Binding(get: { value.sampling }, set: { sampling in
-                        change { $0.sampling = sampling }
-                    })) {
-                        ForEach(LayerSampling.allCases, id: \.self) { Text(L10n.text($0.rawValue)).tag($0) }
-                    }.frame(width: 148).disabled(numbersDisabled)
-                    Button("Flip H") { change { $0.flipX.toggle() } }.disabled(numbersDisabled)
-                    Button("Flip V") { change { $0.flipY.toggle() } }.disabled(numbersDisabled)
-                    LayerArrangeMenu(session: session, compact: true)
+            if canShowFields {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        title
+                        selectionOptions
+                        positionFields
+                        sizeFields
+                        ratioLock
+                        scaleField
+                        rotation
+                        sampling
+                        flips
+                        LayerArrangeMenu(session: session, compact: true)
+                    }.fixedSize(horizontal: true, vertical: false)
+
+                    HStack(spacing: 8) {
+                        title
+                        positionFields
+                        sizeFields
+                        ratioLock
+                        moreButton
+                    }.fixedSize(horizontal: true, vertical: false)
+
+                    HStack(spacing: 8) {
+                        title
+                        moreButton
+                    }.fixedSize(horizontal: true, vertical: false)
                 }
-                .font(.system(size: 11)).controlSize(.small)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.vertical, 4)
-            }.scrollIndicators(.automatic)
-            ToolEditActions(session: session).font(.system(size: 11)).controlSize(.small)
-        }.padding(.horizontal, 10).toolHeaderBar()
-        .onSubmit {
-            if session.transformEdit?.persistent == true { session.commitTransform() }
-            session.canvasFocusRequest += 1
+            } else {
+                title
+                emptySelectionControls
+                moreButton
+            }
+            Spacer(minLength: 0)
+            ToolEditActions(session: session)
         }
+        .font(.system(size: 11)).controlSize(.small)
+        .padding(.horizontal, 10).toolHeaderBar()
+        .onSubmit { submit() }
         .onExitCommand {
             session.cancelTransform()
             session.canvasFocusRequest += 1
         }
+    }
+
+    private var hasVisibleTransformContent: Bool {
+        guard let document = session.document else { return false }
+        let visible = document.effectiveVisibleIDs
+        return document.layers.contains { !$0.isGroup && $0.asset != nil && visible.contains($0.id) }
+    }
+
+    @ViewBuilder private var emptySelectionControls: some View {
+        if !hasVisibleTransformContent {
+            Text("Nothing visible to transform yet.")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("transformSelectionHint")
+        } else {
+            Text(L10n.text(session.activeLayerID == nil ? "Select a layer to transform." : "Select a visible layer with content to transform."))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("transformSelectionHint")
+        }
+    }
+
+    private var title: some View {
+        Text(L10n.text(session.transformTargetsMask ? "Transform Mask" : "Transform"))
+            .font(.system(size: 11, weight: .semibold))
+    }
+
+    private var moreButton: some View {
+        Button { showsMore.toggle() } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel(Text("More Transform Options"))
+            .help("More Transform Options")
+            .popover(isPresented: $showsMore, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if canShowFields {
+                        HStack(spacing: 8) { positionFields; sizeFields; ratioLock }
+                        HStack(spacing: 8) { scaleField; rotation; sampling }
+                        Divider()
+                    }
+                    selectionOptions
+                    HStack(spacing: 8) {
+                        if canShowFields { flips }
+                        LayerArrangeMenu(session: session, compact: true)
+                    }
+                }
+                .font(.system(size: 11)).controlSize(.small)
+                .padding(12)
+                .onSubmit { submit() }
+            }
+    }
+
+    private func submit() {
+        if session.transformEdit?.persistent == true { session.commitTransform() }
+        session.canvasFocusRequest += 1
+    }
+
+    private var rotation: some View {
+        field("°", value: value.rotation, range: -360...360) {
+            $0.rotation = $1.truncatingRemainder(dividingBy: 360)
+        }.frame(width: 68).disabled(numbersDisabled)
+    }
+
+    private var sampling: some View {
+        Picker("Sampling", selection: Binding(get: { value.sampling }, set: { sampling in
+            change { $0.sampling = sampling }
+        })) {
+            ForEach(LayerSampling.allCases, id: \.self) { Text(L10n.text($0.rawValue)).tag($0) }
+        }.frame(width: 148).disabled(numbersDisabled)
+    }
+
+    private var flips: some View {
+        Group {
+            Button("Flip H") { change { $0.flipX.toggle() } }
+            Button("Flip V") { change { $0.flipY.toggle() } }
+        }.disabled(numbersDisabled)
     }
 
     private var positionFields: some View {

@@ -63,7 +63,29 @@ struct ArrangeTarget {
     let members: Set<UUID>
 }
 
+struct ArrangeEligibilityCache {
+    struct Key: Equatable {
+        let document, selection, locks: UUID
+        let lockedDocument: UUID?
+        let maskSelected: Bool
+    }
+    let key: Key
+    let eligibleIDs: Set<UUID>
+}
+
 extension EditorSession {
+    var arrangeEligibleIDs: Set<UUID> {
+        let key = ArrangeEligibilityCache.Key(document: automationChangeToken, selection: arrangeSelectionRevision,
+            locks: lockRevision, lockedDocument: lockDocumentID, maskSelected: isMaskSelected)
+        if let cached = arrangeEligibilityCache, cached.key == key { return cached.eligibleIDs }
+        let computed: Set<UUID>
+        if let targets = arrangeTargets, allowsSelectedLayerEdits(.position, descendants: true) {
+            computed = Set(targets.map(\.id))
+        } else { computed = [] }
+        arrangeEligibilityCache = ArrangeEligibilityCache(key: key, eligibleIDs: computed)
+        return computed
+    }
+
     /// Selected ancestors collapse their descendants into one unit. Hidden children still move with a folder.
     var arrangeTargets: [ArrangeTarget]? {
         guard let document, !isMaskSelected, !selectedLayerIDs.isEmpty else { return nil }
@@ -108,11 +130,11 @@ extension EditorSession {
     }
 
     func canArrange(_ operation: ArrangeOperation) -> Bool {
-        guard canEditLayers, allowsSelectedLayerEdits(.position, descendants: true), let targets = arrangeTargets else { return false }
-        if operation.isAlignment, case .keyObject(let id) = arrangeReference {
-            return targets.contains { $0.id == id }
-        }
-        return operation.isAlignment || targets.count >= 3
+        guard canEditLayers else { return false }
+        let eligible = arrangeEligibleIDs
+        guard !eligible.isEmpty else { return false }
+        if operation.isAlignment, case .keyObject(let id) = arrangeReference { return eligible.contains(id) }
+        return operation.isAlignment || eligible.count >= 3
     }
 
     @discardableResult

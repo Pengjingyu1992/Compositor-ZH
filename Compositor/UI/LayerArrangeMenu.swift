@@ -10,7 +10,7 @@ struct LayerArrangeMenu: View {
                 Button("Canvas") { session.arrangeReference = .canvas }
                 Button("Use Active Layer as Key Object") {
                     if let id = session.activeLayerID { session.arrangeReference = .keyObject(id) }
-                }.disabled(session.arrangeTargets?.contains { $0.id == session.activeLayerID } != true)
+                }.disabled(session.activeLayerID.map { !session.arrangeEligibleIDs.contains($0) } ?? true)
                 if case .keyObject(let id) = session.arrangeReference {
                     Text(L10n.format("Key Object: %@", session.document?.layers.first { $0.id == id }?.name ?? ""))
                 } else {

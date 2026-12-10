@@ -1,5 +1,14 @@
 # 发布审查 / Release review
 
+## 1.4.8 build 40.65 / 2026-12-10
+
+- 发布标签：`v1.4.8-zh.12`。从独立暂存的公开基线叠加本机 macOS 变更并重建；没有纳入本机 Windows 目录的删除状态，也不改写既有历史。
+- 审查当前候选源码、签名应用、解压包和新增图片。检查常见凭据、私钥、硬编码私人目录、意外的本机生成文件和 PNG 文字／EXIF 元数据。原图、作品、偏好、近期文件、恢复副本、缓存、临时目录和测试日志不随发布。
+- README 图标来自实际应用包；启动页及深浅工作区使用同版已安装应用截图，只使用单独制作的公开虚构示例。截图没有截入其他应用、系统桌面或私人资料。
+- 此次只打包 macOS Apple Silicon。系统最低要求 macOS 26；包体为临时签名，未作 Apple Developer ID 公证。独立复核版本、架构、ZIP、SHA-256 和严格签名。先前本机渲染检查不等同本次全量 Xcode／实体外设验收。保留上游及第三方署名。
+
+This macOS-only release stages verified macOS changes onto the public baseline, with current application screenshots rendered from a purpose-made demo. Existing Windows code, packages, and upstream credits are retained. No private sample files, local configurations, recovery data or logs are included.
+
 ## 1.4.8 build 40.41 / 2026-10-25
 
 - 发布标签：`v1.4.8-zh.9`。工作区、工具参数栏、导航与预览改用 AppKit 原生语义颜色；CPU／GPU 画布周围颜色一致。作品像素、sRGB 显示／编辑管线、PNG 原图保留、拖放及文件格式保持原有语义。本次只发布 macOS 包。

@@ -26,21 +26,9 @@ struct BatchExportSheet: View {
             TextField("Filename Prefix", text: $options.prefix)
             if options.format == .jpeg { HStack { Text("Quality"); Slider(value: $options.quality, in: 0...1) } }
             Text("Files use prefix + layer/project name + width × height. Each export creates a new folder; existing files are preserved. JPEG uses a white background.").font(.caption).foregroundStyle(.secondary)
-            if let path = session.batchExportResult {
-                Text(path).font(.caption).textSelection(.enabled)
-            }
-            if session.batchExportRunning {
-                ProgressView(value: Double(session.batchExportCompleted), total: Double(max(1, session.batchExportTotal)))
-                Text(L10n.format("Exporting %lld of %lld files", session.batchExportCompleted, session.batchExportTotal)).font(.caption)
-            }
             HStack {
-                if session.batchExportRunning { ProgressView().controlSize(.small) }
                 Spacer()
-                if session.batchExportRunning {
-                    Button("Cancel Export") { session.stopBatchExport() }.configuredNativeShortcut(.escape)
-                } else {
-                    Button("Close") { session.cancelBatchExport() }.configuredNativeShortcut(.escape)
-                }
+                Button("Close") { session.cancelBatchExport() }.configuredNativeShortcut(.escape)
                 Button("Choose Folder and Export…") {
                     let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.allowsMultipleSelection = false; panel.canCreateDirectories = true
                     let exportOptions = resolved
@@ -49,7 +37,37 @@ struct BatchExportSheet: View {
                     }
                 }.disabled(!resolved.isValid || session.batchExportRunning)
             }
-        }.padding(24).frame(width: 520).interactiveDismissDisabled(session.batchExportRunning)
-            .onDisappear { session.stopBatchExport(); session.cancelBatchExport() }
+        }.padding(24).frame(width: 520)
+            .onDisappear { if session.batchExportDraft?.id == draft.id { session.cancelBatchExport() } }
+    }
+}
+
+
+struct BackgroundBatchExportBar: View {
+    let tabs: [ProjectTab]
+    var body: some View {
+        let jobs = tabs.filter { $0.session.batchExportRunning || $0.session.batchExportResult != nil || $0.session.batchExportError != nil }
+        if !jobs.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(jobs) { tab in
+                    let session = tab.session
+                    HStack(spacing: 8) {
+                        Text(tab.title).fontWeight(.medium).lineLimit(1)
+                        if session.batchExportRunning {
+                            if session.batchExportTotal > 0 {
+                                ProgressView(value: Double(session.batchExportCompleted), total: Double(session.batchExportTotal)).frame(width: 84)
+                                Text(L10n.format("Exporting %lld of %lld files", session.batchExportCompleted, session.batchExportTotal))
+                            } else { ProgressView().controlSize(.small) }
+                            Spacer()
+                            Button("Cancel Export") { session.stopBatchExport() }
+                        } else {
+                            Text(session.batchExportError ?? session.batchExportResult ?? "").lineLimit(1).textSelection(.enabled)
+                            Spacer()
+                            Button("Close") { session.batchExportResult = nil; session.batchExportError = nil }
+                        }
+                    }.controlSize(.small)
+                }
+            }.font(.caption).padding(.horizontal, 10).padding(.vertical, 5).background(.regularMaterial)
+        }
     }
 }

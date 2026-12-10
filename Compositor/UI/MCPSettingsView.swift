@@ -137,6 +137,7 @@ struct MCPSettingsView: View {
 struct MCPStatusView: View {
     @Environment(\.openSettings) private var openSettings
     var service: MCPLiveService?
+    var glyphSize: CGFloat? = nil
     @State private var showsActivity = false
     var body: some View {
         if let service, service.enabled {
@@ -149,7 +150,18 @@ struct MCPStatusView: View {
                     openSettings()
                 }
             } label: {
-                Label("MCP \(service.connectionCount)", systemImage: service.paused ? "pause.circle" : "point.3.connected.trianglepath.dotted")
+                let icon = service.paused ? "pause.circle" : "point.3.connected.trianglepath.dotted"
+                if let glyphSize {
+                    Label {
+                        Text("MCP \(service.connectionCount)")
+                    } icon: {
+                        Image(systemName: icon)
+                            .resizable().scaledToFit().fontWeight(.medium)
+                            .frame(width: glyphSize, height: glyphSize)
+                    }
+                } else {
+                    Label("MCP \(service.connectionCount)", systemImage: icon)
+                }
             }.help("AI Connections").accessibilityIdentifier("mcpStatus")
                 .sheet(isPresented: $showsActivity) { MCPActivityView(service: service) }
         }

@@ -42,6 +42,12 @@ Both editions support painting and image editing with layers, with different UI,
 
 ## 下载与使用 / Download and use
 
+**复制给 Agent：**
+
+```text
+请从这个仓库的 Releases 下载适配我电脑系统和架构的已发布版本，安装后用示例素材实际跑通一次：https://github.com/Pengjingyu1992/Compositor-ZH
+```
+
 **[macOS 1.4.8（40.65）](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** 恢复副本支持逐项勾选、⌘A 全选、取消全选和批量删除。确认对话框会显示所选数量。 / **[macOS 1.4.8 (40.65)](https://github.com/Pengjingyu1992/Compositor-ZH/releases/tag/v1.4.8-zh.12)** adds individual selection, ⌘A to select all, deselect all, and batch deletion in Recovery Copies. The confirmation shows how many copies are selected.
 
 ### Windows 10 / 11 与 Linux

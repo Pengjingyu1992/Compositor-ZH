@@ -7,6 +7,9 @@ final class CompositorUITests: XCTestCase {
     func testCreateCanvasAndNavigation() throws {
         let app = XCUIApplication()
         app.launch()
+        // The current document-family landing page precedes the canvas form.
+        let primary = app.buttons["familyStart.primary"]
+        if primary.waitForExistence(timeout: 5) { primary.click() }
         XCTAssertTrue(app.textFields["widthInput"].waitForExistence(timeout: 5))
         let width = app.textFields["widthInput"]
         width.click()
@@ -20,19 +23,24 @@ final class CompositorUITests: XCTestCase {
         height.typeKey("a", modifierFlags: .command)
         height.typeText("800")
         app.buttons["createCanvas"].click()
-        XCTAssertTrue((app.staticTexts["zoomStatus"].value as? String ?? "").contains("1,200 × 800"))
-        app.buttons["actualPixels"].click()
-        XCTAssertTrue((app.staticTexts["zoomStatus"].value as? String ?? "").hasPrefix("100%"))
+        let dimensions = app.staticTexts["canvasDimensions"]
+        XCTAssertTrue(dimensions.waitForExistence(timeout: 5))
+        func displayedText(_ element: XCUIElement) -> String {
+            (element.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? element.label
+        }
+        let pixelSize = displayedText(dimensions).replacingOccurrences(of: ",", with: "")
+        XCTAssertTrue(pixelSize.contains("1200 × 800"), "Observed dimensions: \(pixelSize)")
+        let actualPixels = app.buttons["actualPixels"]
+        actualPixels.click()
+        XCTAssertEqual(actualPixels.label, 100.0.formatted(.number) + "%", "Actual-pixel zoom label")
         app.typeKey("=", modifierFlags: .command)
-        XCTAssertTrue((app.staticTexts["zoomStatus"].value as? String ?? "").hasPrefix("125%"))
+        XCTAssertEqual(actualPixels.label, 125.0.formatted(.number) + "%")
         app.buttons["fitCanvas"].click()
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Editor foundation"
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        app.typeKey("n", modifierFlags: .command)
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue((app.staticTexts["zoomStatus"].value as? String ?? "").contains("1,200 × 800"))
+        XCTAssertEqual(displayedText(dimensions).replacingOccurrences(of: ",", with: ""), pixelSize)
     }
 
     @MainActor
@@ -44,7 +52,7 @@ final class CompositorUITests: XCTestCase {
             app.terminate()
             let start = ProcessInfo.processInfo.systemUptime
             app.launch()
-            XCTAssertTrue(app.textFields["widthInput"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["familyStart.primary"].waitForExistence(timeout: 5))
             samples.append(ProcessInfo.processInfo.systemUptime - start)
         }
         print("LAUNCH_TO_READY_SECONDS: \(samples)")

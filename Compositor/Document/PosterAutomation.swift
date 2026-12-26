@@ -29,6 +29,7 @@ nonisolated struct PosterCommand: Codable, Sendable {
     var edge: PosterEdgeOptions?
 }
 nonisolated struct PosterBatchRequest: Codable, Sendable {
+    static let maximumCommands = 500
     let documentID: UUID
     let expectedRevision: UUID
     var expectedChangeToken: UUID?
@@ -54,9 +55,20 @@ extension EditorSession {
         guard let source = document, source.id == request.documentID, history.currentRevision == request.expectedRevision else { return result("rejected", "stale", L10n.text("The document changed before the operation finished.")) }
         guard request.expectedLockRevision == nil || request.expectedLockRevision == lockRevision else { return result("rejected", "stale_locks") }
         guard request.expectedChangeToken == nil || request.expectedChangeToken == automationChangeToken else { return result("rejected", "stale_change_token") }
+        let count = request.commands.count
+        guard count > 0 else {
+            return result("rejected", "empty_batch", L10n.text("Add at least one command to run a batch."))
+        }
+        guard count <= PosterBatchRequest.maximumCommands else {
+            return result("rejected", "batch_limit",
+                          L10n.format("This batch contains %lld commands. Run at most %lld commands per batch.",
+                                      count, PosterBatchRequest.maximumCommands))
+        }
         let initialChangeToken = automationChangeToken
         let initialLockRevision = lockRevision
-        guard canEditLayers, effectsEditing == nil, !history.hasPendingEdit, (1...500).contains(request.commands.count), let owner = beginOwnedEdit() else { return result("rejected", "busy", L10n.text("Finish or cancel the current edit first.")) }
+        guard canEditLayers, effectsEditing == nil, !history.hasPendingEdit, let owner = beginOwnedEdit() else {
+            return result("rejected", "busy", L10n.text("Finish or cancel the current edit first."))
+        }
         defer { releaseEdit(owner) }
         let candidate = EditorSession()
         candidate.document = source; candidate.activeLayerID = activeLayerID; candidate.selectedLayerIDs = selectedLayerIDs

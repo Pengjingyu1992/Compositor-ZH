@@ -411,7 +411,7 @@ nonisolated struct MCPActivity: Identifiable, Codable {
         let name = MCPLiveCatalog.aliases[supplied] ?? supplied
         _ = try client(clientID)
         if name == "get_capabilities" { return ["mode": "live", "operationPrefix": instance + ":", "maximumMessageBytes": MCPProtocol.maximumMessageBytes,
-            "maximumBatchCommands": 500, "maximumOperationIDs": 2048, "maximumRetainedReceipts": 128, "commands": MCPToolCatalog.commandSchema, "previewLongSide": [256, 2048], "filePolicy": "approved-folder, new-copy-only", "resources": true, "subscriptions": true] }
+            "maximumBatchCommands": PosterBatchRequest.maximumCommands, "maximumOperationIDs": 2048, "maximumRetainedReceipts": 128, "commands": MCPToolCatalog.commandSchema, "previewLongSide": [256, 2048], "filePolicy": "approved-folder, new-copy-only", "resources": true, "subscriptions": true] }
         if name == "get_operation_result" {
             guard permission(clientID, scope: "read") else { throw MCPBridgeError.message("Read permission required.") }
             let key = clientID.uuidString + ":" + (a["operationID"] as? String ?? "")

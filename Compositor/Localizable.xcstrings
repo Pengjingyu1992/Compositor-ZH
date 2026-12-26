@@ -15682,6 +15682,17 @@
         }
       }
     },
+    "This batch contains %lld commands. Run at most %lld commands per batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本批包含 %lld 条操作，单批最多 %lld 条。请拆分后重试。"
+          }
+        }
+      }
+    },
     "This Layer": {
       "extractionState": "manual",
       "localizations": {
@@ -19280,6 +19291,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加滤镜"
+          }
+        }
+      }
+    },
+    "Add at least one command to run a batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少添加一条操作再运行批处理。"
           }
         }
       }

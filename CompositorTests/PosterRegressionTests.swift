@@ -201,6 +201,32 @@ import Testing
             await commandSession.executePosterBatch(PosterBatchRequest(documentID: commandSession.document!.id,
                 expectedRevision: commandSession.history.currentRevision, commands: commands))
         }
+        let boundaryDocument = commandSession.document
+        let boundaryRevision = commandSession.history.currentRevision
+        let boundaryUndo = commandSession.history.undoCount
+        let empty = await execute([])
+        check("empty batch has its own message", empty.status == "rejected" && empty.errorCode == "empty_batch" && empty.message != nil)
+        let maximum = PosterBatchRequest.maximumCommands
+        let oversized = await execute(Array(repeating: PosterCommand(kind: .opacity, opacity: 0.55), count: maximum + 1))
+        check("oversize reports received and maximum separately from busy",
+              oversized.status == "rejected" && oversized.errorCode == "batch_limit" &&
+              oversized.message == L10n.format("This batch contains %lld commands. Run at most %lld commands per batch.", maximum + 1, maximum))
+        check("invalid batch sizes leave no mutation",
+              commandSession.document == boundaryDocument && commandSession.history.currentRevision == boundaryRevision &&
+              commandSession.history.undoCount == boundaryUndo && !commandSession.history.hasPendingEdit && !commandSession.isProjectBusy)
+        commandSession.beginEdit("Pending test")
+        let busy = await execute([PosterCommand(kind: .opacity, opacity: 0.45)])
+        check("valid-size batch still reports a real busy editor", busy.status == "rejected" && busy.errorCode == "busy")
+        commandSession.endEdit()
+        let atLimit = await execute((0..<maximum).map { PosterCommand(kind: .opacity, opacity: $0.isMultiple(of: 2) ? 0.8 : 0.6) })
+        check("500 commands succeed as one edit", atLimit.status == "changed" && commandSession.activeLayer?.opacity == 0.6 &&
+              commandSession.history.undoCount == boundaryUndo + 1)
+        let atLimitDocument = commandSession.document
+        commandSession.undo()
+        check("at-limit batch preserves undo", commandSession.document == boundaryDocument)
+        commandSession.redo()
+        check("at-limit batch preserves redo", commandSession.document == atLimitDocument)
+        commandSession.undo()
         let encoded = try await ImageExporter.shared.pngData(commandSession.projectSnapshot()!)
         let imported = await execute([PosterCommand(kind: .addImage, name: "Imported", imageData: encoded)])
         check("command imports image", imported.status == "changed" && commandSession.document!.layers.count == 2)

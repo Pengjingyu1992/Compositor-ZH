@@ -33,16 +33,16 @@ nonisolated enum EPSCodec {
 
     private static func header(width: Int, height: Int, dpi: Double) -> Data {
         let w = Double(width) * 72 / dpi, h = Double(height) * 72 / dpi
-        return Data(("%!PS-Adobe-3.0 EPSF-3.0\n" +
-            "%%Creator: Compositor Raster EPS 1\n" +
-            "%%BoundingBox: 0 0 \(Int(ceil(w))) \(Int(ceil(h)))\n" +
-            "%%HiResBoundingBox: 0 0 \(number(w)) \(number(h))\n" +
-            "%%LanguageLevel: 2\n%%Pages: 1\n" +
-            "%%CompositorRaster: \(width) \(height) \(number(dpi))\n" +
-            "%%EndComments\ngsave\n\(number(w)) \(number(h)) scale\n" +
-            "/row \(width * 3 <= 65535 ? width * 3 : width) string def\n" +
-            "\(width) \(height) 8 [\(width) 0 0 -\(height) 0 \(height)]\n" +
-            "{currentfile row readhexstring pop} false 3 colorimage\n").utf8)
+        return Data(["%!PS-Adobe-3.0 EPSF-3.0\n",
+            "%%Creator: Compositor Raster EPS 1\n",
+            "%%BoundingBox: 0 0 \(Int(ceil(w))) \(Int(ceil(h)))\n",
+            "%%HiResBoundingBox: 0 0 \(number(w)) \(number(h))\n",
+            "%%LanguageLevel: 2\n%%Pages: 1\n",
+            "%%CompositorRaster: \(width) \(height) \(number(dpi))\n",
+            "%%EndComments\ngsave\n\(number(w)) \(number(h)) scale\n",
+            "/row \(width * 3 <= 65535 ? width * 3 : width) string def\n",
+            "\(width) \(height) 8 [\(width) 0 0 -\(height) 0 \(height)]\n",
+            "{currentfile row readhexstring pop} false 3 colorimage\n"].joined().utf8)
     }
 
     static func encode(_ image: CGImage, resolution: Double) throws -> Data {

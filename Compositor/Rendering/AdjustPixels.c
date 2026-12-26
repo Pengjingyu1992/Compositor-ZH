@@ -1,4 +1,5 @@
 #include "AdjustPixels.h"
+#include "PixelLayout.h"
 #include "LensPixels.h"
 #include <math.h>
 #include <stdlib.h>
@@ -904,7 +905,8 @@ void adjust_camera_raw_detail(uint8_t *rgba, size_t width, size_t height, size_t
                               double noiseColor, double noiseColorDetail, double noiseColorSmoothness, double scale) {
     if (width == 0 || height == 0) return;
     if (sharpenAmount == 0 && noiseLuminance == 0 && noiseColor == 0) return;
-    size_t count = width * height;
+    size_t count;
+    if (!rgba || !rgba8_layout(width, height, stride, 6 * sizeof(float), &count)) return;
     float *luma = malloc(count * sizeof(float));
     float *work = malloc(count * sizeof(float));
     if (!luma || !work) { free(luma); free(work); return; }
@@ -950,7 +952,7 @@ void adjust_camera_raw_detail(uint8_t *rgba, size_t width, size_t height, size_t
         // alone kept every speck's own hue, so the speckle stayed.
         double strength = noiseColor / 100.0;
         int radius = effects_radius(1.5 + strength * 4.0 * (0.5 + noiseColorSmoothness / 100.0), scale);
-        float *planes = malloc(count * sizeof(float) * 6);
+        float *planes = calloc(count, 6 * sizeof(float));
         if (!planes) { free(luma); free(work); return; }
         // Red and blue differences and coverage, then the same blurred. Each pixel counts by its alpha, so clear
         // pixels add no color of their own and don't pull the colors beside them toward gray.

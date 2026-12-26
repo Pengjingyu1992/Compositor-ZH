@@ -1,4 +1,6 @@
 #include "WandPixels.h"
+#include "PixelLayout.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,15 +18,19 @@ static inline int wand_matches(const uint8_t *p, const int reference[4], int tol
 
 long wand_mask(const uint8_t *rgba, size_t width, size_t height, size_t stride,
                size_t seedX, size_t seedY, size_t radius, int tolerance, int contiguous, uint8_t *mask) {
+    size_t countPixels;
     if (!width || !height) return 0;
-    memset(mask, 0, width * height);
+    if (!rgba || !mask || !rgba8_layout(width, height, stride, 256, &countPixels) ||
+        countPixels > LONG_MAX) return -1;
+    memset(mask, 0, countPixels);
     if (seedX >= width || seedY >= height) return 0;
-    size_t x0 = seedX > radius ? seedX - radius : 0, x1 = seedX + radius < width ? seedX + radius : width - 1;
-    size_t y0 = seedY > radius ? seedY - radius : 0, y1 = seedY + radius < height ? seedY + radius : height - 1;
+    size_t x0 = seedX > radius ? seedX - radius : 0, x1 = radius < width - seedX ? seedX + radius : width - 1;
+    size_t y0 = seedY > radius ? seedY - radius : 0, y1 = radius < height - seedY ? seedY + radius : height - 1;
     unsigned long sums[4] = {0, 0, 0, 0}, samples = 0;
     for (size_t y = y0; y <= y1; ++y)
         for (size_t x = x0; x <= x1; ++x, ++samples)
             for (int c = 0; c < 4; ++c) sums[c] += rgba[y * stride + x * 4 + c];
+    if (!samples) return 0;
     int reference[4];
     for (int c = 0; c < 4; ++c) reference[c] = (int)((sums[c] + samples / 2) / samples);
 

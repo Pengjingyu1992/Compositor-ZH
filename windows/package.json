@@ -27,7 +27,7 @@
     "@types/node": "24.19.1",
     "@vitejs/plugin-vue": "6.0.9",
     "ag-psd": "31.0.2",
-    "electron": "44.5.1",
+    "electron": "44.13.3",
     "electron-builder": "26.15.3",
     "esbuild": "0.28.2",
     "gifenc": "1.0.3",
@@ -35,7 +35,7 @@
     "pentrado": "0.1.1",
     "pngjs": "7.0.0",
     "typescript": "5.9.3",
-    "vite": "8.3.2",
+    "vite": "8.3.8",
     "vue": "3.5.43",
     "vue-tsc": "3.3.12"
   },
@@ -94,5 +94,12 @@
     "type": "git",
     "url": "https://github.com/Pengjingyu1992/Compositor-ZH.git"
   },
-  "homepage": "https://github.com/Pengjingyu1992/Compositor-ZH"
+  "homepage": "https://github.com/Pengjingyu1992/Compositor-ZH",
+  "overrides": {
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
+    "minimatch@^9 || ^10": "11.0.27",
+    "tar@^7": "8.2.1"
+  }
 }

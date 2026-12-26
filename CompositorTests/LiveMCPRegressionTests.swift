@@ -9,7 +9,17 @@ import Testing
     static func run() async throws -> Result {
         var result = Result()
         func check(_ label: String, _ value: @autoclosure () -> Bool) { result.checks += 1; if !value() { result.failures.append(label) } }
-        let root = URL(fileURLWithPath: "/private/tmp/mcp-" + UUID().uuidString.prefix(8))
+        // Hosted XCTest uses the app sandbox. A global /private/tmp path is not writable,
+        // and the container's temporary path can exceed sockaddr_un's 103-byte limit.
+        // Keep test sockets in a short, private per-run directory; do not change sandbox
+        // entitlements or look outside the test host's own writable directories.
+        let name = "m" + UUID().uuidString.prefix(6)
+        let bases = [FileManager.default.temporaryDirectory, URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)]
+        guard let root = bases.map({ $0.appendingPathComponent(name, isDirectory: true) })
+            .first(where: { $0.appendingPathComponent("host.sock").path.utf8.count < 104 }) else {
+            throw MCPBridgeError.message("No sandbox-writable test socket path fits sockaddr_un.")
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let suite = "Compositor.LiveMCP.Tests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         var secrets: [UUID: Data] = [:]

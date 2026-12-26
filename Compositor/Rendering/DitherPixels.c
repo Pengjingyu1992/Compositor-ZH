@@ -1,4 +1,5 @@
 #include "DitherPixels.h"
+#include "PixelLayout.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,14 +127,17 @@ static inline void write_pixel(uint8_t *px, float r, float g, float b) {
 }
 
 int dither_apply(uint8_t *rgba, size_t width, size_t height, size_t stride, const DitherParams *p) {
-    size_t count = width * height;
-    if (!count) return 1;
-    int planes = p->originalColors ? 3 : 1;
+    size_t count;
+    if (!width || !height) return 1;
+    if (!rgba || !p || !rgba8_layout(width, height, stride, 3 * sizeof(float), &count)) return 0;
+    // One immutable choice governs allocation, indexing and final color mapping.
+    const int originalColors = p->originalColors != 0;
+    int planes = originalColors ? 3 : 1;
     float *tone = malloc(count * sizeof(float) * (size_t)planes);
     uint8_t *alpha = malloc(count);
     // The image's own colors, unadjusted: halftone dots and glyphs take them in Original mode.
-    float *source = p->originalColors ? malloc(count * sizeof(float) * 3) : NULL;
-    if (!tone || !alpha || (p->originalColors && !source)) { free(tone); free(alpha); free(source); return 0; }
+    float *source = originalColors ? malloc(count * sizeof(float) * 3) : NULL;
+    if (!tone || !alpha || (originalColors && !source)) { free(tone); free(alpha); free(source); return 0; }
 
     float gamma = exp2f(p->density * 1.5f);
     float contrast = p->contrast >= 0 ? 1.0f / (1.0f - 0.95f * p->contrast) : 1.0f + p->contrast;
@@ -149,7 +153,7 @@ int dither_apply(uint8_t *rgba, size_t width, size_t height, size_t stride, cons
                     float scale = 1.0f / (float)px[3];
                     r = px[0] * scale; g = px[1] * scale; b = px[2] * scale;
                 }
-                if (p->originalColors) {
+                if (originalColors) {
                     tone[at] = adjust_tone(r, gamma, contrast);
                     tone[count + at] = adjust_tone(g, gamma, contrast);
                     tone[2 * count + at] = adjust_tone(b, gamma, contrast);
@@ -187,7 +191,7 @@ int dither_apply(uint8_t *rgba, size_t width, size_t height, size_t stride, cons
             for (size_t x = 0; x < width; ++x) {
                 size_t at = y * width + x;
                 if (!alpha[at]) continue;
-                if (p->originalColors) {
+                if (originalColors) {
                     write_pixel(row + x * 4, tone[at], tone[count + at], tone[2 * count + at]);
                 } else {
                     float t = tone[at];
@@ -199,9 +203,9 @@ int dither_apply(uint8_t *rgba, size_t width, size_t height, size_t stride, cons
     } else {
         // Marks (halftone shapes, patterns, glyphs) cover as much of each spot as the tone calls for. On light, they
         // stand for darkness and are drawn in the dark color; light on dark, the reverse.
-        float *marks = p->originalColors ? malloc(count * sizeof(float)) : tone;
+        float *marks = originalColors ? malloc(count * sizeof(float)) : tone;
         if (!marks) { free(tone); free(alpha); free(source); return 0; }
-        if (p->originalColors)
+        if (originalColors)
             for (size_t i = 0; i < count; ++i)
                 marks[i] = 0.2126f * tone[i] + 0.7152f * tone[count + i] + 0.0722f * tone[2 * count + i];
         int cell = p->cell < 2 ? 2 : p->cell;
@@ -256,7 +260,7 @@ int dither_apply(uint8_t *rgba, size_t width, size_t height, size_t stride, cons
                     float t = marks[at];
                     amount = (p->lightOnDark ? t : 1 - t) > spot(style, u, v) ? 1 : 0;
                 }
-                if (p->originalColors) {
+                if (originalColors) {
                     const float *s = source + at * 3;
                     write_pixel(row + x * 4, paperOriginal + (s[0] - paperOriginal) * amount,
                                 paperOriginal + (s[1] - paperOriginal) * amount, paperOriginal + (s[2] - paperOriginal) * amount);
